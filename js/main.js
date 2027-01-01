@@ -243,8 +243,10 @@ SCENES.confirmBoss = {
     if (st.def < 100) warn.push('守りが 弱め'); if (st.hp < 600) warn.push('HP が 少なめ');
     function goBattle(keep) { autosave(); if (!keep) dropBattleSave(); go('battle'); } // 新しい戦いは 古い途中保存を使わない
     function askGo() {
-      if (window.KIZUNA) KIZUNA.showPower(); // パーティの つよさ(★・棒・そろった なかま技)
-      ask({ name: 'へっぽこ', emoji: '🤴' }, 'いま: 攻 ' + st.atk + ' 守 ' + st.def + ' HP ' + st.hp + ' / 仲間 ' + n + '組' + (warn.length ? '\n⚠ ' + warn.join('\n⚠ ') : '\nじゅんびは ばっちり!') + '\n大魔王の ところへ 行く?', [
+      if (window.KIZUNA) KIZUNA.showPower(); // パーティの つよさ(★ と ひとこと・そろった なかま技)
+      /* 2027-01 係E: 強さは 上の「つよさ ★」の 札で 見せるので、ここは 注意と 問いかけだけ(札が 無いときは 数字も 出す) */
+      var head = window.KIZUNA ? '' : 'いま: 攻 ' + st.atk + ' 守 ' + st.def + ' HP ' + st.hp + ' / 仲間 ' + n + '組\n';
+      ask({ name: 'へっぽこ', emoji: '🤴' }, head + (warn.length ? '⚠ ' + warn.join('\n⚠ ') : 'じゅんびは ばっちり!') + '\n大魔王の ところへ 行く?', [
         { label: danger ? '⚔️ それでも いく!' : '⚔️ いく!', cls: 'orange', fn: function () { goBattle(false); } },
         danger ? { label: '👥 なかまを 見なおす', cls: 'leaf', fn: function () { go('town', { from: 'exit' }); setTimeout(function () { pushScene('party'); }, 60); } } : null,
         { label: 'まだ やめておく', cls: 'gray', fn: function () { go('town', { from: 'exit' }); } }].filter(Boolean));

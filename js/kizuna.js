@@ -52,6 +52,13 @@ var KIZUNA = (function () {
   function rankBadge(rank) { rank = rank || 'D'; return '<span class="kz-rk r' + rank + '">' + rank + '</span>'; }
   function rankStars(rank) { return rankBadge(rank) + '<span class="kz-st r' + (rank || 'D') + '">' + starsTxt(rank) + '</span>'; }
   function rankDot(rank) { return rank ? '<b class="kz-rb r' + rank + '">' + rank + '</b>' : ''; }
+  /* 2027-01 係E: 強さの しるしは 「色つきの ★」 ひとつに まとめる(町の 足もとの 台と 同じ 色と ★)。
+     small = 小さい所用(ぬりつぶした ★ だけ) */
+  function rankMark(rank, small) {
+    rank = rank || 'D'; var n = STAR_N[rank] || 1, on = '', off = '';
+    for (var i = 0; i < 5; i++) { if (i < n) on += '★'; else off += '★'; }
+    return '<span class="kz-mk r' + rank + (small ? ' sm' : '') + '" title="' + rank + '">' + on + (small ? '' : '<i>' + off + '</i>') + '</span>';
+  }
 
   /* ---------- 仲間の 4本の棒(こうげき・まもり・かいふく・ふしぎ。0〜5) ---------- */
   function compBars(c) {
@@ -101,14 +108,22 @@ var KIZUNA = (function () {
     if (known) { var mates2 = known.members.filter(function (m) { return m !== c.id; }).map(function (m) { var o = compOf(m); return o ? o.name : m; }); return '🤝 ' + mates2.join('・') + 'と なかま技'; }
     return { S: '町で いちばん つよい', A: 'たよれる', B: 'ふつうに つよい', C: 'ちょっと たよりない', D: 'ひとりだと よわい' }[c.rank] || '';
   }
-  /* 紹介所・なかま画面で 使う 中身(ランク・★・役・棒・ひとこと) */
+  /* 組み合わせの ひとこと(なかま技に かかわる 仲間だけ。ないときは '') */
+  function comboLine(c) {
+    var ks = kzOfComp(c.id); if (!ks.length) return '';
+    var t = catchLine(c); return t.indexOf('🤝') === 0 || t.indexOf('けど?') >= 0 ? t : '';   // 強さの 言葉(★と 同じ話)は 出さない
+  }
+  /* 紹介所・なかま画面で 使う 中身: ★(強さ)と 役わり、組み合わせの ひとことだけ。
+     2027-01 係E: 4本の棒・ランクの字・ふつうの ひとこと(「ふつうに つよい」など ★と 同じ話)は 出さない */
   function compInfoHtml(c, opt) {
     opt = opt || {};
-    return '<div class="kz-ci"><div class="kz-l1">' + rankStars(c.rank) + (opt.role ? '<span class="kz-role ' + c.battle.role + '">' + ROLE_NM[c.battle.role] + '</span>' : '') + '</div>' +
-      barsHtml(compBars(c), COMP_KEYS) + '<div class="kz-catch' + ((c.rank === 'C' || c.rank === 'D') ? ' weak' : '') + '">' + e(catchLine(c)) + '</div></div>';
+    var cl = comboLine(c);
+    return '<div class="kz-ci"><div class="kz-l1">' + rankMark(c.rank) + (opt.role ? '<span class="kz-role ' + c.battle.role + '">' + ROLE_NM[c.battle.role] + '</span>' : '') + '</div>' +
+      (cl ? '<div class="kz-catch' + ((c.rank === 'C' || c.rank === 'D') ? ' weak' : '') + '">' + e(cl) + '</div>' : '') + '</div>';
   }
-  /* 店の 説明の箱で 使う(ランク・★・棒・いまの装備との ↑↓) */
-  function itemInfoHtml(it) {
+  /* 店の 説明の箱: 2027-01 係E で 出さないことに した(★ と「▲攻+12」は 行に 出ている)。前の 形は itemInfoFull */
+  function itemInfoHtml(it) { return ''; }
+  function itemInfoFull(it) {
     var cur = (typeof P !== 'undefined' && P && P.equip && P.equip[it.slot] && typeof ITEMS !== 'undefined') ? ITEMS[P.equip[it.slot]] : null;
     var same = cur && cur.id === it.id;
     return '<div class="kz-ii"><div class="kz-l1">' + rankStars(it.rank) + '<span class="kz-cmp">' + (same ? 'いま そうび中' : cur ? 'いまの ' + e(cur.name) + 'と くらべると' : 'いまは なにも つけていない') + '</span></div>' +
@@ -146,8 +161,10 @@ var KIZUNA = (function () {
     var npc = npcOf(k.npc), who = npc ? npc.emoji + ' ' + npc.name : '町の だれか';
     var h = '<div class="kz-card lv' + lv + (all ? ' ready' : '') + '">';
     if (lv >= 2) {
-      h += '<div class="kz-h"><span class="kz-em">' + k.emoji + '</span><span class="kz-nm">' + e(k.name) + '</span>' + (lv === 3 ? '<span class="kz-tag got">✨ 見た!</span>' : '<span class="kz-tag">🗣️ 聞いた</span>') + '</div>';
-      h += '<div class="kz-mem">' + k.members.map(function (m, i) { var c = compOf(m); return '<span class="kz-m' + (have[i] ? ' on' : '') + '">' + (c ? c.emoji + ' ' + e(c.name) : e(m)) + (c ? rankBadge(c.rank) : '') + (have[i] ? ' ✅' : '') + '</span>'; }).join('<span class="kz-plus">+</span>') + '</div>';
+      h += '<div class="kz-h"><span class="kz-em">' + k.emoji + '</span><span class="kz-nm">' + e(k.name) + '</span>' + (lv === 3 ? '<span class="kz-tag got">✨ 見た!</span>' : '') + '</div>';
+      /* メンバーの ★(弱い)→ 技の ★(強い)で「組むと 化ける」が 一目で 分かる */
+      h += '<div class="kz-mem">' + k.members.map(function (m, i) { var c = compOf(m); return '<span class="kz-m' + (have[i] ? ' on' : '') + '">' + (have[i] ? '✅' : '') + (c ? c.emoji + e(c.name) + rankMark(c.rank, true) : e(m)) + '</span>'; }).join('<span class="kz-plus">+</span>') +
+        (k.rank ? '<span class="kz-eq">→</span>' + rankMark(k.rank, true) : '') + '</div>';
       h += '<div class="kz-d">' + e(k.desc) + '</div>';
       if (all) h += '<div class="kz-rd">🤝 いまの 仲間で そろってる!</div>';
       else h += '<div class="kz-need">あと ' + k.members.filter(function (m, i) { return !have[i]; }).map(function (m) { var c = compOf(m); return c ? e(c.name) : e(m); }).join('・') + ' が いれば 出る</div>';
@@ -164,12 +181,12 @@ var KIZUNA = (function () {
   var note = {
     enter: function () {
       if (window.HUD) { HUD.show(); HUD.setPlace('なかま技ノート'); }
-      var pn = panel('📒 なかま技ノート', '町の人の うわさで 書きこまれるよ'); this.pn = pn;
+      var pn = panel('📒 なかま技ノート', '町の人の うわさで ふえる'); this.pn = pn;
       var info = el('div', 'info'), list0 = el('div', 'list'), foot = el('div', 'foot');
       pn.appendChild(info); pn.appendChild(list0); pn.appendChild(foot); foot.appendChild(backBtn());
       var c = counts(), ids = partyIds(), r = ready(ids);
-      info.innerHTML = '<span>見た ' + c.found + ' / ' + c.all + '</span><span>聞いた ' + c.heard + '</span><span>そろってる ' + r.length + '</span>';
-      var h = '<div class="kz-intro">弱い 仲間でも、<b>組み合わせ</b>で すごい 技が 出る。戦いの とちゅうで 自動で 出るよ。</div>';
+      info.innerHTML = '<span>見た ' + c.found + ' / ' + c.all + '</span>' + (r.length ? '<span>🤝 そろってる ' + r.length + '</span>' : '');
+      var h = '<div class="kz-intro">弱くても <b>組み合わせ</b>で 強い技! 戦いで 自動で 出るよ。</div>';
       var L = list().slice(), order = function (k) { var lv = heardLv(k.id), all = k.members.every(function (m) { return ids.indexOf(m) >= 0; }); return (all && lv >= 2 ? 0 : lv >= 2 ? 1 : lv === 1 ? 2 : all ? 3 : 4); };
       L.sort(function (a, b) { return (order(a) - order(b)) || (list().indexOf(a) - list().indexOf(b)); });
       L.forEach(function (k) { h += noteCard(k, ids); });
@@ -195,9 +212,9 @@ var KIZUNA = (function () {
     hidePower(); if (typeof ui === 'undefined') return;
     var p = partyPower(), s = ''; for (var i = 0; i < 5; i++) s += i < p.stars ? '★' : '☆';
     var box = el('div', 'kz-pow'); box.id = 'kzpow';
-    var kz = p.ready.length ? p.ready.map(function (k) { return '<span class="kz-chip">' + k.emoji + ' ' + e(k.name) + '</span>'; }).join('') : '<span class="kz-none">なかま技: まだ そろっていない(町の うわさを 聞こう)</span>';
-    box.innerHTML = '<div class="kz-pt"><span>👥 つよさ <span class="kz-ps">' + s + '</span></span><span class="kz-pw">' + e(p.word) + '</span></div>' + barsHtml(p.bars, COMP_KEYS) + legendHtml() +
-      '<div class="kz-pk">' + (p.ready.length ? '<b>🤝 なかま技 ' + p.ready.length + 'つ:</b>' : '') + kz + '</div>';
+    var kz = p.ready.length ? p.ready.map(function (k) { return '<span class="kz-chip">' + k.emoji + ' ' + e(k.name) + '</span>'; }).join('') : '<span class="kz-none">🤝 なかま技は まだ なし(町の うわさを 聞こう)</span>';
+    box.innerHTML = '<div class="kz-pt"><span>つよさ <span class="kz-ps">' + s + '</span></span><span class="kz-pw">' + e(p.word) + '</span></div>' +
+      '<div class="kz-pk">' + (p.ready.length ? '<b>🤝</b>' : '') + kz + '</div>';
     ui.appendChild(box);
   }
   function hidePower() { var b = document.getElementById('kzpow'); if (b) b.remove(); }
@@ -229,6 +246,11 @@ var KIZUNA = (function () {
       '.kz-st.rS{color:#e09a00}.kz-st.rA{color:#e0603a}.kz-st.rB{color:#2f80c8}.kz-st.rC{color:#4a9a4e}.kz-st.rD{color:#9a8478}',
       '.kz-rb{position:absolute;right:-6px;bottom:-5px;min-width:20px;height:20px;border-radius:7px;border:2px solid #5a3d2b;font-size:13px;font-weight:900;line-height:16px;text-align:center;color:#5a3d2b;font-style:normal}',
       '.kz-rb.rS{background:#ffc93c}.kz-rb.rA{background:#ff8a65}.kz-rb.rB{background:#64b5f6}.kz-rb.rC{background:#81c784}.kz-rb.rD{background:#bcaaa4}',
+      '.kz-mk{font-size:17px;font-weight:900;letter-spacing:-1px;white-space:nowrap;line-height:1;flex:none;font-style:normal}',
+      '.kz-mk i{font-style:normal;color:#e6d8c2}',
+      '.kz-mk.rS{color:#e6a800;text-shadow:0 0 6px rgba(255,201,60,.55)}.kz-mk.rA{color:#ef6c45}.kz-mk.rB{color:#3d8fd6}.kz-mk.rC{color:#4fa354}.kz-mk.rD{color:#a8928a}',
+      '.kz-mk.sm{font-size:13px;margin-left:2px}',
+      '.kz-eq{font-weight:900;opacity:.6;margin:0 1px 0 2px}',
       '.kz-bars{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;margin:4px 0 2px}',
       '.kz-b{display:flex;align-items:center;gap:4px;white-space:nowrap;min-width:0}',
       '.kz-b .ic{font-size:16px;line-height:1;width:20px;text-align:center;flex:none}',
@@ -265,7 +287,7 @@ var KIZUNA = (function () {
       '.kz-tag{flex:none;font-size:15px;font-weight:900;border:2px solid #5a3d2b;border-radius:12px;padding:1px 7px;background:#fff6e6;white-space:nowrap}',
       '.kz-tag.got{background:#ffd84d}',
       '.kz-mem{display:flex;flex-wrap:wrap;align-items:center;gap:4px 4px;margin:7px 0 4px;font-size:17px;font-weight:900}',
-      '.kz-m{display:inline-flex;align-items:center;gap:3px;background:#f3ead8;border-radius:12px;padding:2px 7px;white-space:nowrap}',
+      '.kz-m{display:inline-flex;align-items:center;gap:2px;background:#f3ead8;border-radius:12px;padding:2px 7px;white-space:nowrap}',
       '.kz-m.on{background:#dff5d6}.kz-m .kz-rk{min-width:20px;height:20px;font-size:13px;border-radius:7px}',
       '.kz-plus{font-weight:900;opacity:.6}',
       '.kz-d{font-size:17px;line-height:1.45;font-weight:700}',
@@ -276,8 +298,6 @@ var KIZUNA = (function () {
       '.kz-pt{display:flex;justify-content:space-between;align-items:center;font-size:19px;font-weight:900}',
       '.kz-ps{color:#e09a00;font-size:22px;letter-spacing:0}',
       '.kz-pw{font-size:17px;font-weight:900;color:#c2185b;white-space:nowrap}',
-      '.kz-pow .kz-bars{grid-template-columns:auto auto auto auto;justify-content:space-between;gap:2px 4px;margin:4px 0 0}.kz-pow .kz-b{gap:2px}.kz-pow .kz-bar{gap:1px}.kz-pow .kz-bar i{width:9px;height:12px;border-width:1px}',
-      '.kz-pow .kz-leg{padding:0;font-size:14px;gap:0 8px;justify-content:space-between;margin-top:1px}',
       '.kz-pow .kz-chip{font-size:15px;padding:0 6px}',
       '.kz-pk{display:flex;flex-wrap:wrap;gap:4px 5px;margin-top:5px;font-size:15px;font-weight:900;align-items:center}',
       '.kz-chip{background:#fff3c4;border:2px solid #d9a400;border-radius:12px;padding:1px 8px;white-space:nowrap}',
@@ -307,9 +327,9 @@ var KIZUNA = (function () {
 
   return {
     list: list, def: def, ready: ready, markFound: markFound, heardLv: heardLv, counts: counts,
-    rankBadge: rankBadge, rankStars: rankStars, rankDot: rankDot, starsTxt: starsTxt, RANK_COLOR: RANK_COLOR,
+    rankBadge: rankBadge, rankStars: rankStars, rankDot: rankDot, rankMark: rankMark, starsTxt: starsTxt, RANK_COLOR: RANK_COLOR,
     compBars: compBars, itemBars: itemBars, barsHtml: barsHtml, legendHtml: legendHtml, COMP_KEYS: COMP_KEYS, ITEM_KEYS: ITEM_KEYS,
-    catchLine: catchLine, compInfoHtml: compInfoHtml, itemInfoHtml: itemInfoHtml,
+    catchLine: catchLine, comboLine: comboLine, compInfoHtml: compInfoHtml, itemInfoHtml: itemInfoHtml, itemInfoFull: itemInfoFull,
     rumor: rumor, townTip: townTip, loseHint: loseHint, openNote: openNote,
     partyPower: partyPower, showPower: showPower, hidePower: hidePower, cutin: cutin, kzOfComp: kzOfComp
   };

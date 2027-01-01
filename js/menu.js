@@ -38,6 +38,9 @@
     '.panel.mn .foot button.back{flex:0 0 122px;background:var(--card,#fff)}',
     '.panel.mn .foot button.lav{flex:1}',
     '.panel.mn .roles .chip{background:#fff;color:var(--ink,#5a3d2b);border:2px solid rgba(90,61,43,.3);font-size:17px}',
+    '.panel.mn .roles .chips.mini{flex-wrap:nowrap;justify-content:space-between;gap:4px}',
+    '.panel.mn .roles .chips.mini .chip{flex:1 1 0;min-width:0;text-align:center;padding:2px 2px;font-size:17px}.panel.mn .roles .chips.mini .chip b{margin-left:2px}',
+    '.panel.mn .roles .kzline{margin-top:5px;padding:4px 10px;background:#fff3c4;border:2px solid #d9a400;border-radius:14px;color:#7a5a00;font-size:16px;font-weight:900;line-height:1.35}',
     '.panel.mn .roles .chip b{color:var(--orange-d,#e08a2a)}',
     '.panel.mn .roles .chip.zero{background:#ffd9d9;border-color:#d9534f}.panel.mn .roles .chip.zero b{color:#c62828}',
     '.panel.mn .roles .warnline{background:#fff0ee;border-color:#e06a5a;color:#a33528;font-size:17px}',
@@ -132,7 +135,7 @@ function diffText(item) { // 買う確認窓用: いまの装備との差(文字
   return (cur ? 'いまの ' + cur.name + ' より' : 'いまは なにも つけていない') + '\n' + (s.join(' ') || 'かわらない');
 }
 function itemRow(item, right, onTap) {
-  var r = el('div', 'row-item'); r.innerHTML = '<div class="e" style="position:relative;background:' + (SLOT_TINT[item.slot] || '#f3ead8') + '">' + item.look.emoji + (window.KIZUNA ? KIZUNA.rankDot(item.rank) : '') + '</div><div class="nm"><span class="n">' + esc(item.name) + '</span><div class="l2"><small>' + SLOT_NAME[item.slot] + ' · ' + statDiff(item, item.slot) + '</small>' + (right.text ? '<div class="pr' + (right.no ? ' no' : '') + '">' + right.text + '</div>' : '') + '</div></div>';   // 名前は 行の幅いっぱい。値段は 2行目の右
+  var r = el('div', 'row-item'); r.innerHTML = '<div class="e" style="position:relative;background:' + (SLOT_TINT[item.slot] || '#f3ead8') + '">' + item.look.emoji + '</div><div class="nm"><span class="n">' + esc(item.name) + '</span><div class="l2"><small>' + (window.KIZUNA && item.rank ? KIZUNA.rankMark(item.rank) + ' ' : SLOT_NAME[item.slot] + ' · ') + statDiff(item, item.slot) + '</small>' + (right.text ? '<div class="pr' + (right.no ? ' no' : '') + '">' + right.text + '</div>' : '') + '</div></div>';   // 名前は 行の幅いっぱい。値段は 2行目の右
   r.addEventListener('click', function () { AUDIO.sfx('tap'); onTap(r); }); return r;
 }
 function doEquip(item, then) {
@@ -155,7 +158,7 @@ function shopScene(shopId) {
       var info = el('div', 'info'); pn.appendChild(info); var list = el('div', 'list'); pn.appendChild(list); var foot = el('div', 'foot'); pn.appendChild(foot); this.list = list;
       var selId = null, descEl = null;
       function ownerToast(line) { toast(owner.emoji + ' ' + line, 2200); var t = ui.lastChild; if (t && t.className === 'toast') { t.classList.add('shoptoast'); t.style.pointerEvents = 'none'; t.style.top = '58px'; } } // 指を じゃましない。上のほうに 出す
-      function refresh() { var st = heroStats(); info.innerHTML = '<span>' + sh.items.length + ' 品</span><span>いま: 攻 ' + st.atk + ' 守 ' + st.def + ' HP ' + st.hp + '</span>'; }
+      function refresh() { var st = heroStats(); info.innerHTML = '<span>いま: 攻 ' + st.atk + ' 守 ' + st.def + ' HP ' + st.hp + '</span>'; }
       function priceHtml(it) {
         if (P.equip[it.slot] === it.id) return '<span class="badge eq">そうび中</span>';
         if (hasItem(it.id)) return '<span class="badge">もってる</span>';
@@ -295,32 +298,30 @@ SCENES.equip = {
 SCENES.party = {
   enter: function () {
     HUD.show(); HUD.setPlace('なかま');
-    var pn = panel('👥 なかま', '10組まで。▲▼で ならびかえ'); this.pn = pn;
+    var pn = panel('👥 なかま', '10組まで つれていける'); this.pn = pn;
     var info = el('div', 'info'); pn.appendChild(info); var roles = el('div', 'roles'); pn.appendChild(roles); var list = el('div', 'list'); pn.appendChild(list); var foot = el('div', 'foot'); pn.appendChild(foot); foot.appendChild(backBtn());
     if (window.KIZUNA) foot.appendChild(btn('📒 なかま技ノート', 'kzbtn', function () { AUDIO.sfx('tap'); KIZUNA.openNote(); }));
     var ROLE = { attack: '⚔️ こうげき', guard: '🛡️ まもり', heal: '💚 かいふく', support: '🎵 おうえん', weird: '🎲 へんな人' };
     function buildRoles() { // 役割の数と、足りない役の一言(まもり役が 0 だと 大技で全滅しやすい)
-      var rc = roleCounts(), h = '<div class="chips">';
-      ROLE_LIST.forEach(function (r) { h += '<span class="chip' + (rc[r[0]] === 0 && (r[0] === 'guard' || r[0] === 'heal') ? ' zero' : '') + '">' + r[1] + r[2] + '<b>' + rc[r[0]] + '</b></span>'; });
+      var rc = roleCounts(), h = '<div class="chips mini">';   // 役わりの 数は 小さな 札 1行(字は アイコンだけ)
+      ROLE_LIST.forEach(function (r) { h += '<span class="chip' + (rc[r[0]] === 0 && (r[0] === 'guard' || r[0] === 'heal') ? ' zero' : '') + '" title="' + r[2] + '">' + r[1] + '<b>' + rc[r[0]] + '</b></span>'; });
       h += '</div>';
       if (P.party.length) {
         if (!rc.guard) h += '<div class="warnline">🛡️ まもり役が いないと 大魔王の 大技で あぶないよ!</div>';
         if (!rc.heal) h += '<div class="warnline">💚 かいふく役が いないと けがが なおらなくて つらいよ!</div>';
       }
-      if (window.KIZUNA && P.party.length) { var rk = KIZUNA.ready(); h += KIZUNA.legendHtml() + (rk.length ? '<div class="warnline" style="background:#fff3c4;border-color:#d9a400;color:#7a5a00">🤝 なかま技 ' + rk.length + 'つ そろってる: ' + rk.map(function (k) { return k.emoji + esc(k.name); }).join('・') + '</div>' : ''); }
+      if (window.KIZUNA && P.party.length) { var rk = KIZUNA.ready(); if (rk.length) h += '<div class="kzline">🤝 なかま技 ' + rk.length + 'つ: ' + rk.map(function (k) { return k.emoji + esc(k.name); }).join('・') + '</div>'; }
       roles.innerHTML = h; roles.style.display = P.party.length ? '' : 'none';
     }
     function build() {
-      info.innerHTML = '<span>' + P.party.length + ' / 10 組</span><span>候補は 町に ' + DATA.COMPANIONS.filter(function (c) { return P.party.indexOf(c.id) < 0; }).length + ' 組</span>'; list.innerHTML = ''; buildRoles();
+      info.innerHTML = '<span>' + P.party.length + ' / 10 組</span>'; list.innerHTML = ''; buildRoles();
       if (!P.party.length) list.appendChild(el('div', 'desc', 'まだ 仲間が いない。町の 人に 話しかけてみよう。💬 の ふきだしが 出ている人が 仲間に なってくれる人。<br>めんどうなら 🗺️いく →「🤝 なかま紹介所」で タップだけで えらべるよ。'));
       P.party.forEach(function (id, i) {
         var c = COMPS[id], r = el('div', 'row-item prow'); r.innerHTML = '<div class="e">' + c.emoji + '</div><div class="nm"><span class="n">' + esc(c.name) + (c.count > 1 && c.name.indexOf(String(c.count)) < 0 ? ' ×' + c.count : '') + '</span>' + (window.KIZUNA ? KIZUNA.compInfoHtml(c, { role: true }) : '<small>' + ROLE[c.battle.role] + '<br>力 ' + c.battle.power + ' · HP ' + c.battle.hp + '</small>') + '</div>';
-        var ctl = el('div', 'ctl'), ud = el('div', 'ud');
+        var ctl = el('div', 'ctl');
         function remove() { confirm(c.emoji + ' ' + c.name + ' を 仲間から はずす?\n(町に もどる。また さそえる)', 'はずす', 'やめる', function (ok) { if (ok) { P.party.splice(P.party.indexOf(id), 1); AUDIO.sfx('ok'); TOWN.refresh(); autosave(); build(); } }); }
         var off = btn('はずす', 'off gray', remove);
-        var up = btn('▲', 'lav', function () { if (i > 0) { var t = list.scrollTop; P.party.splice(i, 1); P.party.splice(i - 1, 0, id); build(); list.scrollTop = t; } }), dn = btn('▼', 'lav', function () { if (i < P.party.length - 1) { var t = list.scrollTop; P.party.splice(i, 1); P.party.splice(i + 1, 0, id); build(); list.scrollTop = t; } });
-        if (i === 0) up.disabled = true; if (i === P.party.length - 1) dn.disabled = true;
-        ud.appendChild(up); ud.appendChild(dn); ctl.appendChild(off); ctl.appendChild(ud); r.appendChild(ctl);
+        ctl.appendChild(off); r.appendChild(ctl);   // 2027-01 係E: ならびかえの ▲▼ は なくした(並び順は 戦いに 関係ない)
         r.querySelector('.nm').addEventListener('click', function () { ask({ name: c.name, emoji: c.emoji }, '「' + pick(c.battle.lines) + '」\n' + c.desc, [{ label: 'はずす', cls: 'gray', fn: remove }, { label: 'とじる', fn: function () {} }]); });
         list.appendChild(r);
       });
@@ -424,7 +425,7 @@ var RECRUIT = (function () {
   }
   function joinRank(c) { // 仲間に なったときの ランクの 一言(と、そろった なかま技)
     if (!c.rank || !window.KIZUNA) return '';
-    var t = '\nランク ' + c.rank + ' ' + KIZUNA.starsTxt(c.rank) + '「' + KIZUNA.catchLine(c) + '」';
+    var t = '\nつよさ ' + KIZUNA.starsTxt(c.rank) + '「' + KIZUNA.catchLine(c) + '」';
     var nk = KIZUNA.kzOfComp(c.id).filter(function (k) { return k.members.every(function (m) { return P.party.indexOf(m) >= 0; }); });
     if (nk.length) t += '\n🤝 なかま技が そろった! ' + nk.map(function (k) { return KIZUNA.heardLv(k.id) >= 2 ? '「' + k.name + '」' : '(なにか 起きそうな 予感…)'; }).join(' ');
     return t;
@@ -510,7 +511,8 @@ var SHOUKAI = (function () {
       function cname(c) { return c.name + (c.count > 1 && c.name.indexOf(String(c.count)) < 0 ? ' ×' + c.count : ''); }
       function card(c) {
         var m = isMem(c), r = el('div', 'ccard' + (m ? ' mem' : '') + (sel === c.id ? ' sel' : '') + (swap ? ' swap' : ''));
-        r.innerHTML = '<div class="e">' + c.emoji + '</div><div class="bd"><div class="n">' + esc(cname(c)) + '</div><div class="meta">' + (window.KIZUNA ? KIZUNA.rankBadge(c.rank) : '') + '<span class="st">' + stars(c) + '</span><span class="rl ' + c.battle.role + '">' + ROLE_NM[c.battle.role] + '</span>' + (m && !swap ? '<span class="badge">🤝 なかま</span>' : '') + '</div>' + (window.KIZUNA ? KIZUNA.barsHtml(KIZUNA.compBars(c), KIZUNA.COMP_KEYS) + '<div class="kz-catch' + ((c.rank === 'C' || c.rank === 'D') ? ' weak' : '') + '">' + esc(KIZUNA.catchLine(c)) + '</div>' : '') + '<div class="d">' + esc(c.desc) + '</div></div>';
+        var cl = window.KIZUNA ? KIZUNA.comboLine(c) : '';
+        r.innerHTML = '<div class="e">' + c.emoji + '</div><div class="bd"><div class="n">' + esc(cname(c)) + '</div><div class="meta">' + (window.KIZUNA && c.rank ? KIZUNA.rankMark(c.rank) : '<span class="st">' + stars(c) + '</span>') + '<span class="rl ' + c.battle.role + '">' + ROLE_NM[c.battle.role] + '</span></div>' + (cl ? '<div class="kz-catch' + ((c.rank === 'C' || c.rank === 'D') ? ' weak' : '') + '">' + esc(cl) + '</div>' : '') + '<div class="d">' + esc(c.desc) + '</div></div>';
         if (m && !swap) { var off = btn('はずす', 'off gray', function (ev) { ev.stopPropagation(); if (DIALOG.isActive()) return; removeAsk(c); }); r.appendChild(off); }
         r.addEventListener('click', function () {
           if (DIALOG.isActive()) { DIALOG.tap(); return; }
@@ -523,9 +525,8 @@ var SHOUKAI = (function () {
       function build() {
         if (!shown) return;
         var keep = list.scrollTop; list.innerHTML = '';
-        info.innerHTML = '<span>いま ' + P.party.length + ' / 10 組</span><span>' + (swap ? '🔄 はずす人を えらんでね' : 'タップして えらぶ') + '</span>';
+        info.innerHTML = '<span>いま ' + P.party.length + ' / 10 組</span>' + (swap ? '<span>🔄 はずす人を えらんでね</span>' : '');
         warn.innerHTML = swap ? '<div class="warnline" style="background:#ffe3f1;border-color:#e0609f;color:#8a2a5a">' + esc(swap.emoji + ' ' + swap.name) + ' と 入れかえる人を タップ</div>' : roleWarnHtml();
-        if (window.KIZUNA && !swap) warn.innerHTML += KIZUNA.legendHtml();
         warn.style.display = warn.innerHTML ? '' : 'none'; flt.style.display = swap ? 'none' : '';
         var arr = swap ? partyComps() : DATA.COMPANIONS.filter(match);
         arr.forEach(function (c) { list.appendChild(card(c)); });

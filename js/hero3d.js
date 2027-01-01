@@ -23,6 +23,7 @@ GL.def(function (THREE) {
     pants: '#f6f0e2', boot: '#9a6233', bootD: '#74482a', cape: '#e0483e', helm: '#d9e0ea', helmD: '#a7b3c3', eye: '#3a2418', brow: '#6b4226',
     gold: '#ffd84d', goldD: '#d9a400', white: '#ffffff', red: '#e0483e'
   };
+  var HELM_BACK = 0.2;   // おさがりの かぶとが ふだん うしろへ ずれている 角度(町の ななめ上の カメラから 顔を 見せる)
   var FACES = ['normal', 'komari', 'bikkuri', 'nikkori', 'doya', 'nakisou', 'yatta', 'sleep'];
   var POSES = ['normal', 'hero', 'peace', 'smug', 'jump', 'money', 'sleep'];
 
@@ -237,8 +238,9 @@ GL.def(function (THREE) {
         GL.bake(vv); a.userData.vsign = vv;
       }
       P(hand, 'sph', C.skin, [-sd * 0.045, 0.012, 0.03], [0.026, 0.034, 0.026], [0, 0, sd * 0.5]);   // おやゆび
-      var cuff = P(a, 'torT', C.trim, [0, -0.19, 0], [0.066, 0.066, 0.3], [PI / 2, 0, 0], { dyn: 1 }); GL.ink(cuff);
-      a.userData.sleeve = sl; a.userData.cuff = cuff; a.userData.hand = hand; a.userData.sd = sd;
+      /* そでぐち(金の輪)は 手と いっしょに 動くので 手の中に 入れて 1つに まとめる(描く回数を へらす) */
+      P(hand, 'torT', C.trim, [0, 0.045, 0], [0.066, 0.066, 0.3], [PI / 2, 0, 0]);
+      a.userData.sleeve = sl; a.userData.hand = hand; a.userData.sd = sd;
       a.userData.sh = V(sd * 0.2, 0.305, 0);
       return a;
     }
@@ -256,7 +258,8 @@ GL.def(function (THREE) {
     P(head, SG.hairCap, C.hair, [0, 0.0, -0.012], [0.316, 0.305, 0.31], [-0.5, 0, 0]);
     for (var b = -2; b <= 2; b++) {
       var ph = b * 0.3;
-      P(head, 'sph', b % 2 ? C.hairHi : C.hair, [Math.sin(ph) * 0.27, 0.155 - Math.abs(b) * 0.018, Math.cos(ph) * 0.215], [0.075, 0.058, 0.06], [0.5, ph, 0]);
+      /* 前髪の ふくらみは 髪の ふちに かさねて、おでこの 上を ぎざぎざに(かぶとを 上げたので 見える) */
+      P(head, 'sph', b % 2 ? C.hairHi : C.hair, [Math.sin(ph) * 0.27, 0.11 - Math.abs(b) * 0.012, Math.cos(ph) * 0.252], [0.075, 0.058, 0.06], [0.5, ph, 0]);
     }
     P(head, 'sph', C.hair, [-0.275, 0.06, 0.06], [0.045, 0.09, 0.06], [0, 0, 0.12]);
     P(head, 'sph', C.hair, [0.275, 0.06, 0.06], [0.045, 0.09, 0.06], [0, 0, -0.12]);
@@ -273,15 +276,17 @@ GL.def(function (THREE) {
 
     /* --- おさがりの かぶと(頭の装備が 無いとき) --- */
     var helm = h.helm = J(hat, 0, 0, 0);
-    var HY = 0.1;   // かぶとの高さ(まゆが 見える所まで 上げる)
-    P(helm, 'hemi', C.helm, [0, HY, -0.005], [0.342, 0.35, 0.348], null, { shiny: 1 });
-    P(helm, 'torT', C.helmD, [0, HY + 0.005, -0.005], [0.338, 0.34, 0.55], [PI / 2, 0, 0], { shiny: 1 });
-    P(helm, SG.crest, C.helmD, [0, HY, -0.005], [0.326, 0.345, 0.45], [0, PI / 2, 0], { shiny: 1 });
-    P(helm, 'sph', C.gold, [0, HY + 0.13, 0.318], [0.05, 0.05, 0.022], [-0.42, 0, 0], { shiny: 1 });   // おでこの 金の しるし
-    P(helm, 'sph', C.red, [0, HY + 0.134, 0.335], [0.024, 0.024, 0.013], [-0.42, 0, 0], { shiny: 1 });
-    [-1, 1].forEach(function (sd) {   // 横の 小さな羽(勇者っぽさ)
-      P(helm, 'cone', C.white, [sd * 0.33, HY + 0.15, -0.03], [0.05, 0.2, 0.022], [0, 0, -sd * 0.55]);
-      P(helm, 'cone', C.white, [sd * 0.34, HY + 0.1, -0.07], [0.04, 0.15, 0.02], [0, 0, -sd * 0.95]);
+    /* 2027-01 係E: 町の カメラ(ななめ上)からも 困り眉と 目が 見えるように、かぶとを 浅く(上へ・たいら気味)・つばを 細く。
+       さらに ふだんは うしろへ 少し ずれている(HELM_BACK)。横に大きい「ぶかぶか」感は そのまま */
+    var HY = 0.165;   // かぶとの 高さ(前の 0.1 より 上。まゆの 上に おでこが 少し 見える)
+    P(helm, 'hemi', C.helm, [0, HY, -0.005], [0.35, 0.3, 0.356], null, { shiny: 1 });
+    P(helm, 'torT', C.helmD, [0, HY + 0.004, -0.005], [0.346, 0.348, 0.4], [PI / 2, 0, 0], { shiny: 1 });
+    P(helm, SG.crest, C.helmD, [0, HY, -0.005], [0.334, 0.296, 0.45], [0, PI / 2, 0], { shiny: 1 });
+    P(helm, 'sph', C.gold, [0, HY + 0.11, 0.334], [0.05, 0.05, 0.024], [-0.45, 0, 0], { shiny: 1 });   // おでこの 金の しるし
+    P(helm, 'sph', C.red, [0, HY + 0.113, 0.352], [0.024, 0.024, 0.013], [-0.45, 0, 0], { shiny: 1 });
+    [-1, 1].forEach(function (sd) {   // 横の 小さな羽(勇者っぽさ)。つやを そろえて 1つに まとめる
+      P(helm, 'cone', C.white, [sd * 0.34, HY + 0.13, -0.03], [0.05, 0.2, 0.022], [0, 0, -sd * 0.55], { shiny: 1 });
+      P(helm, 'cone', C.white, [sd * 0.35, HY + 0.08, -0.07], [0.04, 0.15, 0.02], [0, 0, -sd * 0.95], { shiny: 1 });
     });
     helm.userData.slip = 1;
 
@@ -379,7 +384,6 @@ GL.def(function (THREE) {
       var dl = Math.max(0.17, Math.min(0.31, d));
       a.userData.hand.position.y = -dl;
       var ls = dl - 0.03; a.userData.sleeve.scale.set(0.122, Math.max(0.05, ls / 2), 0.122); a.userData.sleeve.position.y = -ls / 2 + 0.02;
-      a.userData.cuff.position.y = -dl + 0.045;
     }
     function handPos(a) { return V(0, a.userData.hand.position.y, 0).applyQuaternion(a.quaternion).add(a.userData.sh); }
 
@@ -406,6 +410,7 @@ GL.def(function (THREE) {
       /* いまの 形の目標(torso の中の点) */
       var face = 'normal', lean = -0.06, twist = 0, hx = 0.06, hy = 0, hz = 0, by = 0, lRx = 0, rRx = 0, spread = 0.06, yaw = 0;
       var tR, tL, ax, gp = null, useTwo = two, hatRx = 0.12, hatY = 0.03, hatZ = 0.13, hatX = 0.012;
+      var hBack = helm.visible ? HELM_BACK : HELM_BACK * 0.6;   // かぶりものは ふだん うしろへ ずれている(町の ななめ上からも 顔が 見える)
       /* ふだん: 剣を 両手で 前に つき出して おっかなびっくり */
       var wob = Math.sin(t * 7.3) * 0.05 + Math.sin(t * 11.1) * 0.02;
       gp = V(-0.03, 0.04 + Math.sin(t * 2.1) * 0.01, 0.24);
@@ -445,7 +450,7 @@ GL.def(function (THREE) {
         h.evT += dt; var e = h.evT;
         if (h.ev === 'slip') {
           var down = ease(seg(e, 0, 0.22)) * (1 - ease(seg(e, 1.05, 1.35)));
-          hatRx = lerp(0.12, 0.36, down); hatY = lerp(0.03, -0.1, down); hatZ = lerp(0.13, 0.06, down);
+          hatRx = lerp(0.12, 0.36 + hBack, down); hatY = lerp(0.03, -0.14, down); hatZ = lerp(0.13, 0.06, down);
           face = e < 1.3 ? 'bikkuri' : 'komari';
           var push = ease(seg(e, 0.7, 0.95)) * (1 - ease(seg(e, 1.45, 1.75)));
           if (push > 0) { tL = tL.clone().lerp(V(0.06, 0.66, 0.2), push); if (useTwo) useTwo = push < 0.2; }
@@ -482,7 +487,7 @@ GL.def(function (THREE) {
       torso.rotation.set(K.lean, K.twist, -swayX * 1.5);
       neck.rotation.set(K.hx, K.hy, K.hz);
       legR.rotation.set(K.rRx, 0.16, -K.spread); legL.rotation.set(K.lRx, -0.16, K.spread);
-      hat.rotation.set(hatRx - 0.12, 0, hatZ); hat.position.set(hatX, hatY - 0.03, 0);
+      hat.rotation.set(hatRx - 0.12 - hBack, 0, hatZ); hat.position.set(hatX, hatY - 0.03, 0);
       /* 寝ポーズ: 横に ころがる */
       if (pose === 'sleep') { poseG.rotation.z = lerp(poseG.rotation.z, PI / 2, sm); poseG.position.set(0.62, 0.26, 0); }
       else { poseG.rotation.z = lerp(poseG.rotation.z, 0, sm); poseG.position.set(0, 0, 0); }
@@ -543,6 +548,8 @@ GL.def(function (THREE) {
     if (prm('walk')) hero.walk(1);
     var rot = prm('rot') != null ? +prm('rot') * PI / 180 : null, zoom = prm('zoom');
     if (zoom === 'face') { cam.position.set(0, 1.12, 2.1); cam.lookAt(0, 1.1, 0); }
+    else if (zoom === 'town') { cam.position.set(0, 3.59, 0.845); cam.lookAt(0, 0.97, -0.61); }        // 町の カメラと 同じ角度で 顔を 大写し(人形は 町と同じく うしろへ 傾ける)
+    else if (zoom === 'townfull') { cam.position.set(0, 0.62 + 6.1 * 0.875, -0.33 + 6.1 * 0.485); cam.lookAt(0, 0.62, -0.33); }
     else if (zoom === 'body') { cam.position.set(0, 0.95, 3.2); cam.lookAt(0, 0.8, 0); }
     else { cam.position.set(0, 1.35, 5.2); cam.lookAt(0, 0.72, 0); }
     var seq = ['normal', 'komari', 'bikkuri', 'nikkori', 'doya', 'nakisou', 'yatta', 'sleep'], acts = ['slip', 'walk', 'stumble', 'hero', 'peace', 'smug', 'jump', 'money', 'sleep', 'look'];
@@ -551,6 +558,7 @@ GL.def(function (THREE) {
       if (prm('ev') && !hero._evd) { hero._evd = 1; hero.ev = null; hero[prm('ev')](); }
       if (tFix != null) { if (clock === 0) { clock = 1; var n = Math.round(+tFix / 0.016); for (var i = 0; i < n; i++) hero.update(0.016); } }
       else hero.update(dt);
+      if (zoom === 'town' || zoom === 'townfull') hero.root.rotation.x = -0.36 * 1.55;   // town3d.js の LEAN × 1.55 と同じ
       if (rot != null) hero.root.rotation.y = rot;
       else if (!prm('face') && !prm('pose') && !prm('ev') && !prm('walk') && tFix == null) {
         hero.root.rotation.y = Math.sin(G.t * 0.5) * 0.9;

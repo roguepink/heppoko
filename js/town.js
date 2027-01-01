@@ -16,13 +16,16 @@ var TOWN = (function () {
     if (document.getElementById('css-town')) return;
     var st = document.createElement('style'); st.id = 'css-town';
     st.textContent =
-      '#ui #bottom{background:var(--cream,#fff6e6);border-top:3px solid var(--ink,#5a3d2b);padding:9px 8px 0;}' +
+      '#ui #bottom{background:var(--cream,#fff6e6);border-top:3px solid var(--ink,#5a3d2b);padding:14px 8px 0;}' +
+      '#ui #bottom .row button{position:relative;}' +
+      '#ui #bottom .row button .cnt{position:absolute;right:-4px;top:-8px;min-width:26px;height:26px;padding:0 5px;border-radius:13px;background:#fff;border:2px solid var(--ink,#5a3d2b);font-size:15px;line-height:22px;font-weight:900;color:var(--ink,#5a3d2b);}' +
+      '#ui #bottom .row button .cnt.warn{background:#ffd9d9;border-color:#c62828;color:#c62828;}' +
       '#ui #bottom .row button{border-radius:22px;}' +
       '#ui #bottom .row button.go{background:var(--gold,#ffd84d);flex:1.3;font-size:18px;}' +
       '#ui #bottom .row button.go span.e{font-size:26px;}' +
       '#ui #bottom .stat{color:var(--ink,#5a3d2b);margin-top:8px;}' +
       '#ui #bottom .stat .gz{color:#e0507a;}' +
-      '#ui #bottom .tip{color:var(--ink,#5a3d2b);background:#fff;border:3px solid var(--ink,#5a3d2b);border-radius:16px;margin:5px 2px 0;height:44px;padding:0 8px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:900;font-size:17px;line-height:1.2;cursor:pointer;opacity:1;-webkit-tap-highlight-color:transparent;}' +
+      '#ui #bottom .tip{color:var(--ink,#5a3d2b);background:#fff;border:3px solid var(--ink,#5a3d2b);border-radius:16px;margin:16px 2px 0;height:48px;padding:0 8px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:900;font-size:17px;line-height:1.2;cursor:pointer;opacity:1;-webkit-tap-highlight-color:transparent;}' +
       '#ui #bottom .tip:active{transform:scale(.97);}' +
       '#ui #bottom .tip .nx{flex:none;font-size:15px;opacity:.6;}' +
       '#gobox{position:absolute;left:12px;right:12px;top:58px;bottom:16px;background:var(--cream,#fff6e6);color:var(--ink,#5a3d2b);border:4px solid var(--ink,#5a3d2b);border-radius:24px;z-index:9;display:flex;flex-direction:column;padding:14px 12px 12px;}' +
@@ -60,14 +63,18 @@ var TOWN = (function () {
     bottom = el('div', ''); bottom.id = 'bottom';
     var row = el('div', 'row');
     row.appendChild(btn('<span class="e">🎽</span>そうび', 'orange', function () { pushScene('equip'); }));
-    row.appendChild(btn('<span class="e">👥</span>なかま', 'leaf', function () { pushScene('party'); }));
+    row.appendChild(btn('<span class="e">👥</span>なかま<span class="cnt">0</span>', 'leaf', function () { pushScene('party'); }));   // 右上の 数 = 仲間の 数(まもり役が いないと 赤)
     row.appendChild(btn('<span class="e">🎒</span>もちもの', 'sky', function () { pushScene('items'); }));
     row.appendChild(btn('<span class="e">🗺️</span>いく', 'go', function () { openGo(); }));
     var tip = el('div', 'tip', '');
     tip.addEventListener('click', function (ev) { ev.stopPropagation(); tipI++; setTip(); });
-    bottom.appendChild(row); bottom.appendChild(el('div', 'stat', '')); bottom.appendChild(tip); ui.appendChild(bottom);
+    bottom.appendChild(row); bottom.appendChild(tip); ui.appendChild(bottom);
   }
-  function refreshStat() { if (!bottom) return; var st = heroStats(); var g = roleCounts().guard; bottom.querySelector('.stat').innerHTML = '⚔️攻 ' + st.atk + ' 🛡️守 ' + st.def + ' ❤️HP ' + st.hp + ' 👥 ' + P.party.length + '/10組 <span' + (g ? '' : ' class="gz"') + '>🛡️×' + g + '</span>'; setTip(); }
+  function refreshStat() {
+    if (!bottom) return; var n = P.party.length, g = roleCounts().guard, c = bottom.querySelector('.cnt');
+    if (c) { c.textContent = String(n); c.className = 'cnt' + (n && !g ? ' warn' : ''); c.style.display = n ? '' : 'none'; }
+    setTip();
+  }
   /* 今やること(状況から決める。タップで次の案内) */
   function tipList() {
     var L = [], n = P.party.length, rc = roleCounts(), eq = P.equip, on = equippedIds();
@@ -82,7 +89,7 @@ var TOWN = (function () {
     if (window.KIZUNA && n >= 3) L.push(KIZUNA.townTip());
     L.push('じゅんび OK? 🗺️で 南の出口へ!');
     L.push('🗺️いく で 行きたい所へ 自動で 歩くよ');
-    L.push('足もとが ピンクの人は 仲間に なってくれる(近づくと 💬)');
+    L.push('💬 が 出ている人は 仲間に なってくれる');
     return L;
   }
   function setTip() {
