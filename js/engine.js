@@ -20,6 +20,7 @@ function resize() {
   ui.style.transform = 'scale(' + SC + ')';
   ui.style.left = OX + 'px'; ui.style.top = OY + 'px';
   ATL.reset(); BIG.reset();
+  if (window.GL) GL.resize();   // 3D の canvas も 同じ画面の大きさに
   if (window.onResized) window.onResized();
 }
 function baseTransform() {
@@ -152,6 +153,8 @@ function loop(now) {
   }
   baseTransform(); ctx.clearRect(-OX / SC, -OY / SC, (W * SC + OX * 2) / SC, (H * SC + OY * 2) / SC);
   var sc = SCENES[G.scene]; if (sc && sc.draw) sc.draw();
+  /* 3D(gl.js)は 2D の下の canvas に描く。3D がある場面では、場面の draw は 背景を描かずに 字と効果だけ描く(GL.on() で分かる) */
+  if (window.GL && GL.ok) { try { GL.frame(dt); } catch (e) { console.error('[GL]', e); } }
   requestAnimationFrame(loop);
 }
 addEventListener('resize', resize);

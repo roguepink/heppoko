@@ -43,3 +43,28 @@ ES modules なし。各ファイルは グローバル変数/関数を定義す�
 
 ## photo.js が用意するもの
 - `SCENES.win`(勝利の文 → タップで photo へ)、`SCENES.photo`(記念写真。背景3・ポーズ6・保存・ならび替え・おしまい → `go('ending')`)。
+
+## 3D(gl.js・hero3d.js・gear3d.js)— 2027-01 係B
+- **読み込み**: index.html の `canvas#gl`(2D の `canvas#game` の下)。gl.js は ふつうの script で、three を `import()` で あとから読む(importmap は使わない)。
+  読めたら `GL.ok = true`。読めない(古い iPhone など)・`#no3d` のときは `GL.ok = false` のまま → **今までどおり 2D で全部遊べる**。3D を使う所は かならず `if (window.GL && GL.ok)` で分ける。
+- **3D の部品の書き方**: ファイルを `var 名前 = null; GL.def(function (THREE) { … 名前 = {…}; });` で包む。three が読めたときだけ中が動く。あとから読めたときに動かしたい処理は `GL.when(fn)`。
+- **場面に出す**: `GL.view('名前', { scenes: ['town'], scene, camera, fov: 35, update(dt) })`。`G.scene` が scenes に入っていると 毎フレーム描く。消すのは `GL.drop('名前')`。
+  - 場面の `draw` は `GL.on()` が true なら **背景を描かない**(3D が下に見える)。字・ボタン・効果だけ 2D で描く。
+  - カメラの `fov` は「論理画面の高さ 780 に対する 縦の画角」。画面の形が変わっても 見える範囲が同じになる(gl.js が毎回なおす)。
+- **DOM の中の小窓**: `GL.portal('名前', canvas要素, { scene, camera, bg:'#fff6e6', update(dt) })`。canvas が画面から消えると 自動で外れる(装備の画面の へっぽこ が見本)。
+- **画面 ↔ 3D**: `GL.toScreen(Vector3)` → 論理画面の `{x, y}`(字を 3D の物の上に出す)。`GL.toWorld(x, y, null, 床の高さ)` → タップした床の点(当たらなければ null)。
+- **形と色**:
+  - 共通の形 `GL.geo.{sph, sphL, sphH, hemi, box, boxR, boxS, cyl, cylL, cone, tor, torT, cap, plane, circ}`(全部 大きさ 1。scale で大きさを決める)。
+  - `GL.part(親, '形の名前' か geometry, '#色', [x,y,z], 大きさ(数 か [x,y,z]), [回転x,y,z], { shiny, glow:'#光の色', a:すけ具合, basic, noInk(ふちの線なし), dyn(動かす物) })`。ふちの線(こげ茶)は自動でつく。
+  - 色の決まり: ふちの線 `GL.COL.ink`(#5a3d2b)・背景 `GL.COL.bg`(#f3e3c8)・クリーム #fff6e6・金 #ffd84d。やわらかい おもちゃの色。光は `GL.lights(scene)` だけで足りる(多くしない)。
+  - 動かない形は最後に `GL.bake(グループ)` で 1つにまとめる(描く回数が へる)。動かす部分は `userData.dyn = 1` をつけた joint(`GL.joint`)に入れる。
+  - 光の玉 `GL.glow(親, '#色', [x,y,z], 大きさ, 濃さ)`・足もとの かげ `GL.shadow(親, 半径, 濃さ)`・canvas の絵 `GL.canvasTex(w, h, 描く関数)`。
+  - 片づけ `GL.dispose(物)`。画質が下がると(重い機械)`userData.fx = 1` の飾りは 自動で消える。
+- **画質**: 2.5秒ごとに測って 重ければ 自動で下げる。`#hq` = 下げない(測る用)・`#lq` = いちばん軽い・`#no3d` = 2D だけ。重さの数字は `GL.info.{fps, calls(描く回数), tris(三角の数)}`。
+- **へっぽこ(hero3d.js)**: `var h = HERO3D.create({ equip: P.equip, toy: 何も持たない時に おもちゃの剣, calm: 勝手な しぐさを しない, face, pose })`。`scene.add(h.root)`。毎フレーム `h.update(dt)`。
+  - 高さ 約 1.5(足が y=0)・前が +Z。右手は -X 側。
+  - `h.setEquip(装備)` / `h.setFace('komari', 秒)`(秒を省くと ずっと・`null` で自動にもどす)/ `h.setPose('hero'|null)` / `h.walk(0〜1)` / `h.spin()` / `h.hop()` / `h.slip()`(かぶとが ずれる)/ `h.stumble()`(つまずく)/ `h.look()` / `h.anchor('rhand', Vector3)`(部位の位置)/ `h.dispose()`。
+  - 表情 `HERO3D.FACES`: normal komari bikkuri nikkori doya nakisou yatta sleep。ポーズ `HERO3D.POSES`: normal hero peace smug jump money sleep。
+  - **変顔にしない**(ノブさんの指示)。頼りない・おっちょこちょいは まゆ(八の字)・しぐさ(かぶとが ずれる・つまずく・剣を こわごわ両手で持つ・長すぎるマント)で出す。
+- **装備の形(gear3d.js)**: `GEAR3D.make(品の id)` → `{ obj, rank, two, held, shield, slip, cape, sleeve, tick }`(足だけ `{ L, R, lift }`)。`GEAR3D.rankOf(品)` → 'S'〜'D'(`it.rank` が無ければ 値段から)。全 100 品に形あり。
+- **たしかめ用の印**: `#noinstall&gltest=hero`(へっぽこが 表情・しぐさを 順に見せる。`&face=komari&pose=hero&eq=legend_sword,hero_shield&rot=30&zoom=face&t=0.5` で 止めて撮れる)/ `#noinstall&gltest=gear&slot=rhand`(部位ごとに ならべる)。

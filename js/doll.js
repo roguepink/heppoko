@@ -1650,9 +1650,81 @@ var DOLL = (function () {
 
   /* ---------- お披露目(SCENES.showoff) 設計 7-3 ---------- */
   var SO = { t: 0, arg: null, pon: false };
+
+  /* 3D のお披露目(3D が動くときだけ)。金色の背景・回る光の筋・台・きらきらは 3D で描き、字と けむりは 2D で上に描く */
+  var SO3 = null;
+  function so3d() {
+    if (SO3) return SO3;
+    if (!(window.GL && GL.ok && window.HERO3D && HERO3D.create)) return null;
+    try {
+      var T = GL.T, sc = new T.Scene(), cam = new T.PerspectiveCamera(30, 1, 0.1, 60);
+      GL.lights(sc, { hemi: 2.1, dir: 1.3 });
+      cam.position.set(0, 1.05, 5.6); cam.lookAt(0, 0.55, 0);
+      var bgTex = GL.canvasTex(256, 256, function (c, w, h) {
+        var g = c.createRadialGradient(w / 2, h * 0.42, 6, w / 2, h * 0.42, w * 0.75);
+        g.addColorStop(0, '#fff7d6'); g.addColorStop(0.5, '#ffd166'); g.addColorStop(1, '#ff9f43'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+      });
+      var bg = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: bgTex, depthWrite: false, toneMapped: false }));
+      bg.scale.set(22, 16, 1); bg.position.set(0, 0.9, -6); bg.renderOrder = -10; sc.add(bg);
+      var rayTex = GL.canvasTex(256, 256, function (c, w, h) {
+        c.translate(w / 2, h / 2); c.fillStyle = 'rgba(255,255,255,.55)';
+        for (var i = 0; i < 12; i++) { c.rotate(Math.PI * 2 / 12); c.beginPath(); c.moveTo(0, 0); c.lineTo(w * Math.cos(-0.11), w * Math.sin(-0.11)); c.lineTo(w * Math.cos(0.11), w * Math.sin(0.11)); c.closePath(); c.fill(); }
+      });
+      var rays = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: rayTex, transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false, opacity: 0.55 }));
+      rays.scale.set(13, 13, 1); rays.position.set(0, 0.85, -5.5); rays.renderOrder = -9; sc.add(rays);
+      /* 台(金のふち + クリーム色の上) */
+      GL.part(sc, 'cyl', '#fff1cf', [0, -0.04, 0], [0.78, 0.08, 0.78]);
+      GL.part(sc, 'cyl', '#ffd84d', [0, -0.1, 0], [0.84, 0.08, 0.84], null, { shiny: 1 });
+      GL.shadow(sc, 0.5, 0.35);
+      var sps = [];
+      [[-1.5, 2.2, -1], [1.45, 2.4, -1], [-1.35, 0.3, -1], [1.5, 0.6, -1], [1.1, 1.7, -0.6], [-1.6, 1.2, -1]].forEach(function (p, i) {
+        var s = GL.glow(sc, '#ffffff', p, 0.34 + (i % 3) * 0.08, 0.8); s.userData.size = s.scale.x; s.userData.fx = 1; sps.push(s);
+      });
+      var hero = HERO3D.create({ equip: {}, calm: true });
+      sc.add(hero.root);
+      SO3 = { scene: sc, cam: cam, hero: hero, rays: rays, sps: sps, phase: 0 };
+      GL.view('showoff', { scenes: ['showoff'], scene: sc, camera: cam, fov: 30, update: so3dUpdate });
+    } catch (e) { console.error('[GL] お披露目の3D', e); SO3 = null; }
+    return SO3;
+  }
+  function eqWith(slot, id) { var ce = curEquip(), o = {}, k; for (k in ce) o[k] = ce[k]; if (slot) o[slot] = id || null; return o; }
+  function so3dStart(a) {
+    var S = so3d(); if (!S) return;
+    var h = S.hero, it = itemOf(a.itemId), slot = it ? it.slot : null;
+    S.phase = 0; S.rot = 0;
+    h.setPose(null); h.walk(0); h.ev = null;
+    if (slot && 'old' in a) { h.setEquip(eqWith(slot, a.old)); h.setFace('bikkuri'); h.spin(); }
+    else { h.setEquip(curEquip()); h.setFace(slot ? 'yatta' : 'doya'); if (!slot) h.setPose('hero'); else h.spin(); }
+    /* 着がえたあとの 顔と ポーズ: 強い物は ドヤ顔で 勇者ポーズ・弱くなったら こまり顔・ふつうは にっこり ピース */
+    var b = a.before || {}, af = a.after || {}, diff = ((af.atk || 0) + (af.def || 0)) - ((b.atk || 0) + (b.def || 0));
+    var rank = it && window.GEAR3D ? GEAR3D.rankOf(it) : 'C';
+    S.after = !slot ? null : diff < 0 ? { face: 'komari', pose: null } : (rank === 'S' || rank === 'A') ? { face: 'doya', pose: 'hero' } : { face: 'nikkori', pose: 'peace' };
+    h.root.scale.setScalar(0.6); h.root.rotation.y = 0;
+    so3dUpdate(0);
+  }
+  function so3dUpdate(dt) {
+    var S = SO3; if (!S) return;
+    var t = SO.t, h = S.hero, a = SO.arg || {}, it = itemOf(a.itemId), slot = it ? it.slot : null;
+    var k = cl(t / 0.25, 0, 1); h.root.scale.setScalar(0.6 + 0.4 * easeOutBack(k));
+    if (slot && S.phase === 0 && t >= 0.25) { S.phase = 1; h.setEquip(curEquip()); h.setFace('yatta'); h.hop(); }
+    if (S.after && S.phase === 1 && t >= 1.15) { S.phase = 2; h.setFace(S.after.face); h.setPose(S.after.pose); }
+    if (t > 1.3) { S.rot += dt; h.root.rotation.y = Math.sin(S.rot * 0.6) * 0.55; }
+    h.update(dt);
+    S.rays.rotation.z = G.t * Math.PI * 2 / 8;
+    for (var i = 0; i < S.sps.length; i++) { var sp = S.sps[i], q = 0.5 + 0.5 * Math.sin(G.t * 3 + i * 1.3); sp.material.opacity = 0.3 + 0.6 * q; var z = sp.userData.size * (0.7 + 0.4 * q); sp.scale.set(z, z, 1); }
+  }
+  var _so3v = null;
+  function so3dPoint(slot) {
+    var S = SO3; if (!S) return null;
+    if (!_so3v) _so3v = new GL.T.Vector3();
+    var p = GL.toScreen(S.hero.anchor(slot, _so3v), GL.get('showoff'));
+    return { x: p.x, y: p.y };
+  }
+
   function drawShowoff() {
     var t = SO.t, a = SO.arg || {}, it = itemOf(a.itemId), slot = it ? it.slot : null;
-    var gt = G.t;
+    var gt = G.t, d3 = !!(SO3 && window.GL && GL.on());
+    if (!d3) {
     /* 背景: 白から 0.2 秒で金色の放射グラデへ */
     var k = cl(t / 0.2, 0, 1);
     var g = ctx.createRadialGradient(195, 330, 10, 195, 330, 520);
@@ -1676,9 +1748,10 @@ var DOLL = (function () {
     var oldEq;
     if (slot && t < 0.25 && 'old' in a) { var ce = curEquip(), kk; oldEq = {}; for (kk in ce) oldEq[kk] = ce[kk]; oldEq[slot] = a.old || null; }
     drawDoll(mainTools(), 195, 350, sc, { t: gt, pop: pop, noEmpty: true, equip: oldEq });
+    }
     /* 新しい装備の位置に 白い星形フラッシュ(0.20〜0.45)と ✨×6(0.25〜0.60) */
     if (slot) {
-      var wp = slotWorld(slot, 195, 350, sc, breath);
+      var wp = d3 ? so3dPoint(slot) : slotWorld(slot, 195, 350, sc, breath);
       if (t >= 0.2 && t < 0.62) {   // 着がえの けむり(白い もこもこが 広がって消える)
         var pq = (t - 0.2) / 0.42;
         ctx.save(); ctx.globalAlpha = 1 - pq;
@@ -1735,7 +1808,7 @@ var DOLL = (function () {
     txt('勇者へっぽこ', 380, 766, 17, 'rgba(27,20,48,.55)', 'right', 900, null);
   }
   SCENES.showoff = {
-    enter: function (arg) { SO.t = 0; SO.arg = arg || {}; SO.pon = false; AUDIO.sfx('equip'); if (window.HUD) HUD.hide(); },
+    enter: function (arg) { SO.t = 0; SO.arg = arg || {}; SO.pon = false; AUDIO.sfx('equip'); if (window.HUD) HUD.hide(); so3dStart(SO.arg); },
     leave: function () { if (window.HUD) HUD.show(); },
     update: function (dt) { SO.t += dt; if (SO.t >= 0.55 && !SO.pon) { SO.pon = true; AUDIO.sfx('ok'); } },
     draw: drawShowoff,

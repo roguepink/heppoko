@@ -37,6 +37,8 @@
     font-family:var(--font);
     -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-text-size-adjust:100%; }
   canvas#game { position:fixed; inset:0; touch-action:none; }
+  /* 3D の canvas(gl.js)。2D(canvas#game)の下に重ねる。3D を描かない場面では かくす */
+  canvas#gl { position:fixed; left:0; top:0; width:100%; height:100%; visibility:hidden; pointer-events:none; }
   /* 論理 390×780 の DOM の層。engine.js が canvas と同じ倍率で拡縮する */
   #ui { position:fixed; width:390px; height:780px; left:0; top:0; transform-origin:0 0; pointer-events:none; }
   #ui > * { pointer-events:auto; }
@@ -199,6 +201,7 @@
 </style>
 </head>
 <body>
+<canvas id="gl"></canvas>
 <canvas id="game"></canvas>
 <div id="ui"></div>
 <div id="rotate">📱 スマホを たてに してね</div>
@@ -210,11 +213,14 @@
 TEXT_FONT = '"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans JP",system-ui,sans-serif';
 PAL.ink = '#5a3d2b'; PAL.cream = '#fff6e6'; PAL.sun = '#ffd84d'; PAL.night = '#2a1f4a';
 </script>
+<script src="js/gl.js"></script>
 <script src="js/map.js"></script>
 <script src="js/battle.js"></script>
 <script src="js/kizuna.js"></script>
 <script src="js/boss.js"></script>
 <script src="js/doll.js"></script>
+<script src="js/gear3d.js"></script>
+<script src="js/hero3d.js"></script>
 <script src="js/town.js"></script>
 <script src="js/menu.js"></script>
 <script src="js/battle-ui.js"></script>
