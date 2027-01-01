@@ -15,10 +15,10 @@ COMPS.aunt.where = null; // おばさんは自分の家の中
 var P = null;
 function newPlayer() {
   return { money: DATA.TEXTS.money.start, items: [], equip: { head: null, face: null, body: null, rhand: null, lhand: null, cape: null, waist: null, feet: null, ring: null, charm: null },
-    party: [], flags: {}, talked: {}, discovered: {}, x: START.x, y: START.y, dir: 'down', wins: 0, losses: 0, started: Date.now() };
+    party: [], flags: {}, talked: {}, discovered: {}, kizuna: { heard: {}, found: {} }, x: START.x, y: START.y, dir: 'down', wins: 0, losses: 0, started: Date.now() };
 }
 G.save = function () { return { P: P, time: Date.now(), ver: 1 }; };
-function applySave(d) { P = newPlayer(); for (var k in d.P) P[k] = d.P[k]; for (var s in P.equip) if (P.equip[s] && !ITEMS[P.equip[s]]) P.equip[s] = null; P.party = P.party.filter(function (id) { return COMPS[id]; }); }
+function applySave(d) { P = newPlayer(); for (var k in d.P) P[k] = d.P[k]; for (var s in P.equip) if (P.equip[s] && !ITEMS[P.equip[s]]) P.equip[s] = null; P.party = P.party.filter(function (id) { return COMPS[id]; }); if (!P.kizuna || typeof P.kizuna !== 'object') P.kizuna = { heard: {}, found: {} }; P.kizuna.heard = P.kizuna.heard || {}; P.kizuna.found = P.kizuna.found || {}; }
 function autosave() { if (P) saveGame('auto'); }
 function equippedIds() { return SLOTS.map(function (s) { return P.equip[s]; }).filter(Boolean); }
 function heroStats() { return BATTLE.calcHeroStats(equippedIds(), ITEMS); }
@@ -243,6 +243,7 @@ SCENES.confirmBoss = {
     if (st.def < 100) warn.push('守りが 弱め'); if (st.hp < 600) warn.push('HP が 少なめ');
     function goBattle(keep) { autosave(); if (!keep) dropBattleSave(); go('battle'); } // 新しい戦いは 古い途中保存を使わない
     function askGo() {
+      if (window.KIZUNA) KIZUNA.showPower(); // パーティの つよさ(★・棒・そろった なかま技)
       ask({ name: 'へっぽこ', emoji: '🤴' }, 'いま: 攻 ' + st.atk + ' 守 ' + st.def + ' HP ' + st.hp + ' / 仲間 ' + n + '組' + (warn.length ? '\n⚠ ' + warn.join('\n⚠ ') : '\nじゅんびは ばっちり!') + '\n大魔王の ところへ 行く?', [
         { label: danger ? '⚔️ それでも いく!' : '⚔️ いく!', cls: 'orange', fn: function () { goBattle(false); } },
         danger ? { label: '👥 なかまを 見なおす', cls: 'leaf', fn: function () { go('town', { from: 'exit' }); setTimeout(function () { pushScene('party'); }, 60); } } : null,
@@ -258,6 +259,7 @@ SCENES.confirmBoss = {
       } else askGo();
     });
   },
+  leave: function () { if (window.KIZUNA) KIZUNA.hidePower(); },
   tap: function () { DIALOG.tap(); },
   draw: function () { SCENES.town.draw(); ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(0, 0, W, H); }
 };
@@ -270,7 +272,8 @@ SCENES.lose = {
     var lines = DATA.TEXTS.defeat.slice(0, 3);   // タップは 4回まで(負けの文 3行 + お見舞い金とヒントを 1行に)
     var hint = untoldHint(), extra = [];
     if (okane) extra.push('王さまから おみまい金 ' + fmtG(okane) + '。「がんばれ。わしは 行かんが」');
-    if (hint) extra.push('隣の おばさん:「' + hint + '」');
+    var kh = window.KIZUNA ? KIZUNA.loseHint() : null; // なかま技が 1つも そろっていなければ、そちらを 先に すすめる
+    if (kh) extra.push(kh); else if (hint) extra.push('隣の おばさん:「' + hint + '」');
     if (extra.length) lines.push(extra.join('\n'));
     say(null, lines, function () { if (okane) gain(okane); P.x = START.x; P.y = START.y; autosave(); go('town', { from: 'lose' }); });
   },

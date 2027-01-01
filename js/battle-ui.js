@@ -13,7 +13,7 @@ var BATTLEUI = (function () {
   var MID_Y = 382;                        // 「みんなに 合計」などの数字を出す場所(ヒントの吹き出しと同じ帯。演出中は吹き出しが出ない)
   var LAYERS = ['#8a2be2', '#4a148c', '#1565c0', '#2e7d32', '#f9a825', '#ef6c00', '#c62828']; // 7 層(外から)
   // 1 つの出来事を見せる時間(秒)。設計 8-3。速さ「はやい」では ×0.5。1 ターン 5〜7 秒くらいになるよう 短め
-  var DUR = { text: 0.7, say: 1.8, boss: 0.8, act: 0.7, damage: 0.4, group: 0.9, compgroup: 1.0, party: 1.3, combo: 1.4, bigattack: 2.4, bigdmg: 1.2, phase: 1.0, morph: 2.0, mood: 1.1, warn: 0.9, heal: 0.5, revive: 0.9, down: 0.9, finisher: 2.6, win: 2.2, lose: 1.8, bigtext: 1.5, pay: 1.8 };
+  var DUR = { text: 0.7, say: 1.8, boss: 0.8, act: 0.7, damage: 0.4, group: 0.9, compgroup: 1.0, party: 1.3, combo: 1.4, bigattack: 2.4, bigdmg: 1.2, phase: 1.0, morph: 2.0, mood: 1.1, warn: 0.9, heal: 0.5, revive: 0.9, down: 0.9, finisher: 2.6, kizuna: 2.3, win: 2.2, lose: 1.8, bigtext: 1.5, pay: 1.8 };
   // タップで飛ばせない出来事(見逃し防止)
   var PROTECT = { morph: 1, bigattack: 1, combo: 1, down: 1, phase: 1, end: 1, finisher: 1, bigdmg: 1, win: 1, lose: 1 };
   // 手動(速さ 1)のとき タップ待ちになる出来事
@@ -254,15 +254,21 @@ var BATTLEUI = (function () {
         if (e.target === 'boss') {
           if (e.finisher) { // とどめ: いったん止めて、超特大の金色の数字
             S.cur.type = 'finisher'; S.wait = DUR.finisher * speedMul(); S.finisherT = 0; S.finisherAmt = e.amount;
-            S.finisher = e.kind === 'combo' ? 'へっぽこ(心に きいた!)' : e.who === 'hero' ? 'へっぽこ' : (compOf(e.who) || { name: 'なかま' }).name;
-            S.finisherLabel = e.kind === 'combo' ? '心に きいた!!' : e.who === 'hero' ? 'へっぽこの ' + (S.lastHeroAtk || 'いちげき') + '!!' : S.finisher + 'の いちげき!!';
-            setMsg(['とどめだ!!'], true); if (e.who !== 'hero') pop(e.who, '💥');
+            S.finisher = e.kind === 'combo' ? 'へっぽこ(心に きいた!)' : e.kind === 'kizuna' ? 'なかま技「' + (e.kzName || '') + '」' : e.who === 'hero' ? 'へっぽこ' : (compOf(e.who) || { name: 'なかま' }).name;
+            S.finisherLabel = e.kind === 'combo' ? '心に きいた!!' : e.kind === 'kizuna' ? S.finisher + '!!' : e.who === 'hero' ? 'へっぽこの ' + (S.lastHeroAtk || 'いちげき') + '!!' : S.finisher + 'の いちげき!!';
+            setMsg(['とどめだ!!'], true); if (e.who !== 'hero' && e.kind !== 'kizuna') pop(e.who, '💥');
             break;
           }
           if (e.kind === 'combo') { // 心のダメージ: 画面中央にドーン
             S.cur.type = 'combo'; S.wait = DUR.combo * speedMul();
             S.combo = { t: 0, text: fmtNum(e.amount) }; shake(8, 0.4); lunge(-20); AUDIO.sfx('bighit'); AUDIO.sfx('magic');
             setMsg([e.text || ('心に ' + fmtNum(e.amount) + ' の ダメージ!')], false);
+            break;
+          }
+          if (e.kind === 'kizuna') { // なかま技の ダメージ: 大きい 金色の 数字
+            floater({ x: BOSS_CX, y: BOSS_CY + 10, text: fmtNum(e.amount), size: 52, grow: 52, color: '#ffe066', stroke: '#c2185b', rise: 56, bounce: true, dur: 1.2 });
+            shake(10, 0.45); lunge(-16); AUDIO.sfx('bighit');
+            setMsg(['なかま技で 大魔王に ' + fmtNum(e.amount) + ' の ダメージ!!'], false);
             break;
           }
           dmgFloaterBoss(e.amount, e.kind);
@@ -332,10 +338,21 @@ var BATTLEUI = (function () {
         floater({ x: BOSS_CX, y: BOSS_CY + 40, text: '-' + give + 'G', size: 34, grow: 34, color: '#ffe066', stroke: '#8a5a00', rise: 50, bounce: true, dur: 1.6 });
         setMsg([ptxt], true); AUDIO.sfx('coin');
         break; }
+      case 'kizuna': { // なかま技: 大きい カットイン(3D の係は window.onKizunaCutin で 差しかえ できる)
+        var kd = (window.KIZUNA && KIZUNA.def(e.id)) || { id: e.id, name: e.name, emoji: e.emoji, members: e.members || [], text: e.text };
+        var first = window.KIZUNA ? KIZUNA.markFound(e.id) : false;
+        S.wait = (e.n > 1 ? 1.5 : DUR.kizuna) * speedMul();
+        var done3d = false;
+        if (typeof window.onKizunaCutin === 'function') { try { done3d = window.onKizunaCutin(kd, S.st, { n: e.n, first: first, dur: S.wait, comps: (kd.members || []).map(compOf).filter(Boolean) }) === true; } catch (er) { done3d = false; } }
+        if (!done3d && window.KIZUNA) KIZUNA.cutin(S.dom.root, kd, e.n, S.wait);
+        (kd.members || []).forEach(function (m) { pop(m, '🤝'); });
+        flash([255, 220, 120], 0.5, 0.25); shake(6, 0.3); AUDIO.sfx(first ? 'fanfare' : 'magic');
+        setMsg([(first ? '✨ はじめての なかま技! ' : '') + (e.text || e.name)], true);
+        break; }
       case 'heal': {
         if (e.target === 'hero') { S.view.heroHp = Math.min(S.view.heroMax, S.view.heroHp + e.amount); dmgFloaterAlly('hero', e.amount, 'heal'); setMsg(['へっぽこの HPが ' + fmtNum(e.amount) + ' 回復!'], false); AUDIO.sfx('heal'); }
         else if (e.target === 'boss') { S.view.bossHp = Math.min(S.view.bossMax, S.view.bossHp + e.amount); floater({ x: BOSS_CX, y: BOSS_CY, text: '+' + fmtBig(e.amount), size: 30, grow: 30, color: '#9df29d', stroke: PAL.ink, rise: 40, dur: 0.9 }); setMsg(['大魔王の HPが ' + fmtBig(e.amount) + ' 回復した…'], false); AUDIO.sfx('heal'); }
-        else { var pct = parseFloat(e.amount) || 0; healAllView(pct); floater({ x: 195, y: MID_Y, text: 'みんな 回復!', size: 24, grow: 24, color: '#9df29d', stroke: PAL.ink, rise: 18, dur: 1.2 }); setMsg(['みんなの HPが 回復した!'], false); AUDIO.sfx('heal'); }
+        else { var pct = parseFloat(e.amount) || 0; healAllView(pct); if (e.by === 'kizuna' && e.hero > 0) { S.view.heroHp = Math.min(S.view.heroMax, S.view.heroHp + e.hero); dmgFloaterAlly('hero', e.hero, 'heal'); } floater({ x: 195, y: MID_Y, text: 'みんな 回復!', size: 24, grow: 24, color: '#9df29d', stroke: PAL.ink, rise: 18, dur: 1.2 }); setMsg(['みんなの HPが 回復した!'], false); AUDIO.sfx('heal'); }
         break; }
       case 'mood': {
         S.view.mood = e.mood; S.moodPop = 0.5;
@@ -647,7 +664,7 @@ var BATTLEUI = (function () {
       S = fresh();
       var saved = null; try { saved = JSON.parse(localStorage.getItem('heppoko.battle') || 'null'); } catch (e) { saved = null; }
       if (saved && typeof battleSig === 'function' && saved.sig !== battleSig()) { saved = null; try { localStorage.removeItem('heppoko.battle'); } catch (e) {} } // 装備・仲間がちがう古いデータは使わない
-      if (saved && saved.st && saved.st.boss && saved.st.hero) { S.st = saved.st; S.gridMode = saved.gridMode || null; S.bigMove = saved.bigMove || null; S.resumed = true; }
+      if (saved && saved.st && saved.st.boss && saved.st.hero) { S.st = saved.st; if (!S.st.kizuna) { try { S.st.kizuna = BATTLE.activeKizuna(comps(), ids(), window.DATA.KIZUNA || []); } catch (er) { S.st.kizuna = []; } S.st.kzFired = {}; S.st.kzGuard = null; } /* なかま技より 前の 途中データ */ S.gridMode = saved.gridMode || null; S.bigMove = saved.bigMove || null; S.resumed = true; }
       else S.st = BATTLE.newState(heroSt(), ids(), comps(), window.DATA.BOSS);
       S.rng = BATTLE.makeRng(Date.now());
       S.moneyView = money();

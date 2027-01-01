@@ -79,6 +79,7 @@ var TOWN = (function () {
     if (!eq.body && !eq.head) L.push('次は 🛡️防具屋で 防具を 買おう');
     if (n > 0 && !rc.guard) L.push('🛡️まもり役の 仲間が いない!');
     if (n >= 3 && n < 10) L.push('仲間は ' + n + '/10。まだ さそえる');
+    if (window.KIZUNA && n >= 3) L.push(KIZUNA.townTip());
     L.push('じゅんび OK? 🗺️で 南の出口へ!');
     L.push('🗺️いく で 行きたい所へ 自動で 歩くよ');
     L.push('足もとが ピンクの人は 仲間に なってくれる(近づくと 💬)');
@@ -105,6 +106,7 @@ var TOWN = (function () {
     shade.addEventListener('click', close);
     box.appendChild(el('h3', '', '🗺️ どこへ いく?'));
     var scr = el('div', 'scr'); box.appendChild(scr);
+    if (window.KIZUNA) { var kc = KIZUNA.counts(); scr.appendChild(btn('📒 なかま技ノート(見た ' + kc.found + ' / ' + kc.all + ')', 'kzbtn', function () { close(); KIZUNA.openNote(); })); }
     scr.appendChild(el('div', 'sec', '🏘️ 行き先'));
     var g1 = el('div', 'grid');
     GO_PLACES.forEach(function (pl) {
@@ -174,6 +176,8 @@ var TOWN = (function () {
     var n = p.ref, ls = n.lines || ['…'];
     var line = ls[(P.talked[p.id] - 1) % ls.length];
     if (n.id === 'lost_slime' && !P.flags.foundSlime) { P.flags.foundSlime = true; say({ name: n.name, emoji: n.emoji }, [line, 'ぷるん… (おかあさんの ところへ 帰っていった)'], function () { toast('まいごの 子スライムを 見つけた!'); }); return; }
+    var rz = window.KIZUNA ? KIZUNA.rumor(n, line) : null; // なかま技の うわさ(1回目は ぼんやり、2回目から はっきり)
+    if (rz) { say({ name: n.name, emoji: n.emoji }, rz.lines, function () { if (rz.toast) { toast(rz.toast, 2000); autosave(); } }); return; }
     say({ name: n.name, emoji: n.emoji }, [line]);
   }
   function arrive() {
@@ -336,7 +340,7 @@ var TOWN = (function () {
       if (!bottom) buildBottom(); show(bottom);
       buildPeople();
       if (arg && arg.fresh) { setHero(START.x, START.y); if (!hintShown) { hintShown = true; setTimeout(function () { say({ name: 'ママ', emoji: '👩' }, ['へっぽこ、行ってらっしゃい。', '行きたい所を タップすると 歩くよ。', '下の「🗺️ いく」を おすと、お店や 仲間の ところへ 自動で 行けるよ。', '人に 話しかけて、仲間を さがしてね。南の 出口から 大魔王の ところへ 行けるよ。']); }, 300); } }
-      else if (prev !== 'confirmBoss' && prev !== 'showoff' && prev !== 'equip' && prev !== 'party' && prev !== 'items' && prev !== 'town') { setHero(P.x, P.y); justIn = isEntry(P.x, P.y); }
+      else if (prev !== 'confirmBoss' && prev !== 'showoff' && prev !== 'equip' && prev !== 'party' && prev !== 'items' && prev !== 'kizunaNote' && prev !== 'town') { setHero(P.x, P.y); justIn = isEntry(P.x, P.y); }
       else if (hero.x === 0 && hero.y === 0) setHero(P.x, P.y);
       if (prev === 'confirmBoss') { justIn = true; walkTo(hero.x, hero.y - 1); }
       if (arg && (arg.from === 'lose' || arg.from === 'ending')) setHero(START.x, START.y);

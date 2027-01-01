@@ -3,11 +3,12 @@
    docs/design-battle.md と docs/sim_battle.py と同じ数字。定数は CONST にまとめる。 */
 var BATTLE = (function () {
   var CONST = {
-    DMG_SCALE_HERO: 20, DMG_SCALE_COMP: 70, HERO_BASE: { hp: 100, atk: 3, def: 2, spd: 5, luck: 5 },
-    BOSS_ATK: { single: 1000, all: 450, big: 2700 }, BOSS_HEAL_RATE: 0.08, BOSS_HEAL_TIMES: 2,
+    DMG_SCALE_HERO: 20, DMG_SCALE_COMP: 64, /* 2027-01 なかま技を 足したので 仲間の 素の力を 少し 下げた(70→64) */ HERO_BASE: { hp: 100, atk: 3, def: 2, spd: 5, luck: 5 },
+    BOSS_ATK: { single: 1400, all: 650, big: 3600 }, /* 2027-01 なかま技 ありで ちょうどよく なるよう 強く した(1000/450/2700→) */ BOSS_HEAL_RATE: 0.08, BOSS_HEAL_TIMES: 2,
     GUARD_MUL: 0.3, GUARD_STANCE: [0.35, 0.2, 0.1, 0.07, 0.05], HERO_TARGET_P: 0.5, REPEAT_COMBO_MUL: 0.25,
     ROLE_MUL: { attack: 1.0, guard: 0.6, heal: 0.4, support: 0.6, weird: 1.0 }, ALL_COMP_MUL: 1.0, COMP_DEF_BONUS: 0,
-    COMP_HP_MUL: 1.1, // 仲間の体力を 一律に 何倍にするか(data.js の hp × これ)。2026-11-15「仲間が すぐ たおれる」で 1.0 → 1.1
+    COMP_HP_MUL: 1.1,
+    KZ_START: 3, KZ_EVERY: 3, KZ_DMG_MUL: 1.0, KZ_HP_MUL: 1.6, // なかま技: はじめて 出る ターン・何ターンごと・ダメージの 一律の 倍率(docs/design-battle.md「なかま技」) // 仲間の体力を 一律に 何倍にするか(data.js の hp × これ)。2026-11-15「仲間が すぐ たおれる」で 1.0 → 1.1
     /* へっぽこが お金で 買う「物」(仲間は 買えない)。price=1回の値段(G)、max=1戦に 使える回数(ママとの やくそく) */
     SHOP: {
       drink: { price: 100000, max: 2, compPct: 30, heroPct: 20 },   // 🧃 高級ドリンク: 生きている仲間 全員 最大HPの30%・へっぽこ20%
@@ -99,14 +100,25 @@ var BATTLE = (function () {
   }
   function damageToParty(base, atkMul, def, rng) { return Math.max(1, Math.floor(base * atkMul * (0.9 + rng() * 0.2) * 100 / (100 + def))); }
 
-  function newState(heroStats, itemIds, comps, bossData) {
+  /* なかま技(組み合わせ)。list = DATA.KIZUNA。メンバー全員(と item)が そろっている技だけ 戦いに 持っていく */
+  function kizunaList() { return (typeof DATA !== 'undefined' && DATA && DATA.KIZUNA) || []; }
+  function activeKizuna(comps, itemIds, list) {
+    var have = {}; (comps || []).forEach(function (c) { have[c.id] = 1; });
+    return (list || kizunaList()).filter(function (k) { return k.members.every(function (m) { return have[m]; }) && (!k.item || (itemIds || []).indexOf(k.item) >= 0); })
+      .map(function (k) { return { id: k.id, next: k.start || CONST.KZ_START, n: 0 }; });
+  }
+  function newState(heroStats, itemIds, comps, bossData, kzList) {
+    var kz = activeKizuna(comps, itemIds, kzList), kzMem = {};
+    kz.forEach(function (k) { var d = kizunaDef(k.id) || (kzList || []).filter(function (x) { return x.id === k.id; })[0]; if (d) d.members.forEach(function (m) { kzMem[m] = 1; }); });
+    function chp(c) { return Math.round(c.battle.hp * CONST.COMP_HP_MUL * (kzMem[c.id] && (c.rank === 'C' || c.rank === 'D') ? CONST.KZ_HP_MUL : 1)); } // なかま技が そろった 弱い仲間(ランク C・D)は 体力が ふえる(組むと 強い)
     return {
       turn: 1,
       hero: { hp: heroStats.hp, maxHp: heroStats.hp, atk: heroStats.atk, def: heroStats.def, spd: heroStats.spd, luck: heroStats.luck, items: itemIds.slice(), guarding: false, vuln: 1, hguard: false, mamaUsed: false, noAct: false, shopUsed: { drink: 0, bandage: 0 } },
-      comps: comps.map(function (c) { return { id: c.id, name: c.name, emoji: c.emoji, role: c.battle.role, power: c.battle.power, hp: Math.round(c.battle.hp * CONST.COMP_HP_MUL), maxHp: Math.round(c.battle.hp * CONST.COMP_HP_MUL), def: c.battle.def || 20, count: c.count || 1, alive: true, lines: c.battle.lines || [], special: c.battle.special || null, reviveLeft: c.battle.role === 'heal' ? 1 : 0, stance: false }; }),
+      comps: comps.map(function (c) { return { id: c.id, name: c.name, emoji: c.emoji, role: c.battle.role, power: c.battle.power, hp: chp(c), maxHp: chp(c), kzMem: !!kzMem[c.id], def: c.battle.def || 20, count: c.count || 1, alive: true, lines: c.battle.lines || [], special: c.battle.special || null, reviveLeft: c.battle.role === 'heal' ? 1 : 0, stance: false }; }),
       boss: { name: bossData.name, hp: bossData.hp, maxHp: bossData.hp, mood: 'normal', moodLeft: 0, lastChargeTurn: -99, healsLeft: CONST.BOSS_HEAL_TIMES, atkMulTemp: 1, atkMulTempLeft: 0, defBreakLeft: 0, phase: 0, skipNext: 0 },
       buffs: { partyAtk: 1, partyDef: 1 }, heroBuff: 1, heroBuffNext: 1, mamaGuard: false,
-      comboUsed: {}, discovered: {}, combos: 0, photos: 0, lastHitBy: null, log: []
+      comboUsed: {}, discovered: {}, combos: 0, photos: 0, lastHitBy: null, log: [],
+      kizuna: kz, kzFired: {}, kzGuard: null
     };
   }
   function ev(events, type, o) { o = o || {}; o.type = type; events.push(o); return o; }
@@ -255,6 +267,40 @@ var BATTLE = (function () {
       hitBoss(s, events, dmg, 'comp', c.id, c.name + 'の こうげき!' + sp + (line ? '「' + line + '」' : ''));
     });
   }
+  /* ②' なかま技: メンバーが 全員 生きていて、出る ターンに なっていたら 1ターンに 1つだけ 出る。
+     出る順番: 出る ターンが 早いもの(同じなら 大技の 予告中は まもりの 技を 先に)。出たら every ターンあとに また 出る */
+  function kizunaDef(id) { var L = kizunaList(); for (var i = 0; i < L.length; i++) if (L[i].id === id) return L[i]; return null; }
+  function isGuardKz(d) { return d.fx.some(function (f) { return /^(guard|skip)/.test(f); }); }
+  function kizunaPhase(s, events, rng) {
+    if (!s.kizuna || !s.kizuna.length || s.boss.hp <= 0) return null;
+    var alive = {}; s.comps.forEach(function (c) { if (c.alive) alive[c.id] = 1; });
+    var ready = s.kizuna.filter(function (k) { var d = kizunaDef(k.id); return d && s.turn >= k.next && d.members.every(function (m) { return alive[m]; }); });
+    if (!ready.length) return null;
+    var charge = s.boss.mood === 'charge';
+    ready.sort(function (a, b) { return (a.next - b.next) || ((charge ? (isGuardKz(kizunaDef(b.id)) ? 1 : 0) - (isGuardKz(kizunaDef(a.id)) ? 1 : 0) : 0)) || (s.kizuna.indexOf(a) - s.kizuna.indexOf(b)); });
+    var k = ready[0], d = kizunaDef(k.id);
+    k.n++; k.next = s.turn + (d.every || CONST.KZ_EVERY); s.kzFired = s.kzFired || {}; s.kzFired[k.id] = (s.kzFired[k.id] || 0) + 1;
+    ev(events, 'kizuna', { id: d.id, name: d.name, emoji: d.emoji, members: d.members.slice(), text: d.text, n: k.n });
+    d.fx.forEach(function (f) { kizunaEffect(s, d, f, events); });
+    return k.id;
+  }
+  function kizunaEffect(s, d, code, events) {
+    var p = code.split(' '), k = p[0], charge = s.boss.mood === 'charge';
+    switch (k) {
+      case 'dmg': { var amt = Math.floor(s.boss.maxHp * (+p[1]) / 100 * CONST.KZ_DMG_MUL); s.boss.hp = Math.max(0, s.boss.hp - amt); s.lastHitBy = 'kizuna';
+        ev(events, 'damage', { who: 'kizuna', target: 'boss', amount: amt, kind: 'kizuna', kz: d.id, kzName: d.name, text: 'なかま技で ' + amt.toLocaleString('ja-JP') + ' の ダメージ!' }); break; }
+      case 'heal': { var pc = +p[1]; var hb = s.hero.hp; s.hero.hp = Math.min(s.hero.maxHp, s.hero.hp + Math.floor(s.hero.maxHp * pc / 100));
+        s.comps.forEach(function (c) { if (c.alive) c.hp = Math.min(c.maxHp, c.hp + Math.floor(c.maxHp * pc / 100)); });
+        ev(events, 'heal', { target: 'all', amount: pc + '%', by: 'kizuna', hero: s.hero.hp - hb }); break; }
+      case 'revive': s.comps.forEach(function (c) { if (!c.alive) { c.alive = true; c.hp = Math.max(1, Math.floor(c.maxHp * 0.4)); ev(events, 'revive', { who: 'kizuna', target: c.id, hp: c.hp, text: c.name + 'が 起きあがった!' }); } }); break;
+      case 'guard': s.kzGuard = { mul: +p[1], left: +(p[2] || 1) }; ev(events, 'text', { text: '🛡️ しばらく 大魔王の 攻撃が ' + (+p[1] <= 0.35 ? 'ほとんど きかない!' : '弱くなる!') }); break;
+      case 'weak': s.boss.atkMulTemp = Math.min(s.boss.atkMulTempLeft > 0 ? s.boss.atkMulTemp : 9, +p[1]); s.boss.atkMulTempLeft = Math.max(s.boss.atkMulTempLeft, +(p[2] || 2)); ev(events, 'text', { text: '大魔王の 攻撃が 弱まった!' }); break;
+      case 'atk': s.buffs.partyAtk = Math.max(s.buffs.partyAtk || 1, +p[1]); s.heroBuffNext = Math.max(s.heroBuffNext || 1, +p[1]); ev(events, 'text', { text: 'みんなの 攻撃が ぐーんと 上がった!' }); break;
+      case 'skip': if (charge) { s.kzGuard = { mul: 0.5, left: 1 }; ev(events, 'text', { text: '大技の いきおいが 少し へった!' }); } else { s.boss.skipNext = 1; setMood(s, 'shaken', events); } break;
+      case 'mood': if (!charge && MOODS[p[1]]) setMood(s, p[1], events); break;
+      case 'bdef': s.boss.defBreakLeft = Math.max(s.boss.defBreakLeft, 1); ev(events, 'text', { text: '大魔王の 守りが くずれた!' }); break;
+    }
+  }
   function downComp(s, c, events) { c.alive = false; c.hp = 0; ev(events, 'down', { who: c.id, text: c.count >= 2 ? c.name + 'は にげだした!' : c.name + 'は たおれた!' }); }
   /* ③ 大魔王 */
   function chooseBossAction(s, rng) {
@@ -275,6 +321,7 @@ var BATTLE = (function () {
     if (s.hero.guarding) d = Math.floor(d * CONST.GUARD_MUL);
     d = Math.floor(d * s.hero.vuln);
     if (kind === 'big') { var g = CONST.GUARD_STANCE[Math.min(s.guardCount, 4)]; d = Math.floor(d * g); if (s.hero.hguard) d = 0; if (s.mamaGuard) d = Math.floor(d * 0.5); }
+    if (s.kzGuard && s.kzGuard.left > 0) d = Math.floor(d * s.kzGuard.mul);
     s.hero.hp = Math.max(0, s.hero.hp - d);
     ev(events, 'damage', { who: 'boss', target: 'hero', amount: d, kind: kind === 'big' ? 'big' : (s.hero.guarding ? 'guarded' : 'normal') });
   }
@@ -282,6 +329,7 @@ var BATTLE = (function () {
     var d = damageToParty(base, mul, c.def + CONST.COMP_DEF_BONUS, rng);
     if (kind === 'all' || kind === 'big') d = Math.floor(d * CONST.ALL_COMP_MUL);
     if (kind === 'big') { var g = CONST.GUARD_STANCE[Math.min(s.guardCount, 4)]; d = Math.floor(d * g); if (s.mamaGuard) d = Math.floor(d * 0.5); }
+    if (s.kzGuard && s.kzGuard.left > 0) d = Math.floor(d * s.kzGuard.mul);
     c.hp = Math.max(0, c.hp - d);
     ev(events, 'damage', { who: 'boss', target: c.id, amount: d, kind: kind === 'big' ? 'big' : 'normal' });
     if (c.hp <= 0) downComp(s, c, events);
@@ -329,12 +377,16 @@ var BATTLE = (function () {
     resolveCommand(s, cmd, ITEMS, events, rng);
     checkPhase(s, events);
     if (checkEnd(s) === 'win') { ev(events, 'end', { result: 'win' }); return { state: s, events: events }; }
+    kizunaPhase(s, events, rng);
+    checkPhase(s, events);
+    if (checkEnd(s) === 'win') { ev(events, 'end', { result: 'win' }); return { state: s, events: events }; }
     companionsPhase(s, events, rng);
     checkPhase(s, events);
     if (checkEnd(s) === 'win') { ev(events, 'end', { result: 'win' }); return { state: s, events: events }; }
     var act = chooseBossAction(s, rng); s.lastBossAction = act;
     applyBossAction(s, act, events, rng, bossData);
     s.buffs.partyDef = 1;
+    if (s.kzGuard && s.kzGuard.left > 0 && act !== 'none' && act !== 'charge' && act !== 'charging' && act !== 'mood') { s.kzGuard.left--; if (s.kzGuard.left <= 0) s.kzGuard = null; }
     if (checkEnd(s) === 'lose') { ev(events, 'end', { result: 'lose' }); return { state: s, events: events }; }
     tickBoss(s, events, rng);
     s.turn++;
@@ -355,11 +407,11 @@ var BATTLE = (function () {
   function simulate(itemIds, comps, ITEMS, bossData, skill, n, seed, opts) {
     opts = opts || {};
     var wins = 0, turns = 0, rng = makeRng(seed || 1), P = { novice: 0.35, normal: 0.7, expert: 1.0 }[skill] || 0.7;
-    var stat = { drink: 0, bandage: 0, downTurn: 0, downN: 0, alive: 0, games: 0 };
+    var stat = { drink: 0, bandage: 0, downTurn: 0, downN: 0, alive: 0, games: 0, kz: 0 };
     var bestItem = itemIds.filter(function (id) { return ITEMS[id] && ITEMS[id].attack && ITEMS[id].attack.type !== 'heal'; }).sort(function (a, b) { return ITEMS[b].attack.power - ITEMS[a].attack.power; })[0];
     var healItem = itemIds.filter(function (id) { return ITEMS[id] && ITEMS[id].attack && ITEMS[id].attack.type === 'heal'; })[0];
     for (var i = 0; i < n; i++) {
-      var st = newState(calcHeroStats(itemIds, ITEMS), itemIds, comps, bossData), res = null, used = {}, money = opts.money === undefined ? 1e9 : opts.money;
+      var st = newState(calcHeroStats(itemIds, ITEMS), itemIds, comps, bossData, opts.noKizuna ? [] : opts.kz), res = null, used = {}, money = opts.money === undefined ? 1e9 : opts.money;
       var firstDown = 0;
       while (!res && st.turn < 60) {
         var cmd = null, m = st.boss.mood;
@@ -380,10 +432,11 @@ var BATTLE = (function () {
         var out = runTurn(st, cmd, ITEMS, bossData, rng);
         out.events.forEach(function (e) { if (e.type === 'end') res = e.result; if (e.type === 'down' && !firstDown) firstDown = st.turn; });
       }
+      for (var kf in st.kzFired) stat.kz += st.kzFired[kf];
       stat.games++; if (firstDown) { stat.downTurn += firstDown; stat.downN++; } stat.alive += st.comps.filter(function (c) { return c.alive; }).length;
       if (res === 'win') { wins++; turns += st.turn; }
     }
-    return { winRate: wins / n, avgTurns: wins ? turns / wins : 0, extra: 'ドリンク' + (stat.drink / n).toFixed(1) + ' ばん' + (stat.bandage / n).toFixed(1) + ' 初ダウン' + (stat.downN ? (stat.downTurn / stat.downN).toFixed(1) : '-') + 'T 最後の生存' + (stat.alive / n).toFixed(1) };
+    return { winRate: wins / n, avgTurns: wins ? turns / wins : 0, extra: 'ドリンク' + (stat.drink / n).toFixed(1) + ' ばん' + (stat.bandage / n).toFixed(1) + ' 初ダウン' + (stat.downN ? (stat.downTurn / stat.downN).toFixed(1) : '-') + 'T 最後の生存' + (stat.alive / n).toFixed(1) + ' なかま技' + (stat.kz / n).toFixed(1) + '回', kzPerGame: stat.kz / n };
   }
-  return { CONST: CONST, PHASES: PHASES, MOODS: MOODS, EFFECTS: EFFECTS, BEST: BEST, HINT2: HINT2, makeRng: makeRng, calcHeroStats: calcHeroStats, newState: newState, runTurn: runTurn, checkEnd: checkEnd, hintFor: hintFor, simulate: simulate, phaseIdx: phaseIdx, shopCheck: shopCheck, SHOP: CONST.SHOP };
+  return { CONST: CONST, PHASES: PHASES, MOODS: MOODS, EFFECTS: EFFECTS, BEST: BEST, HINT2: HINT2, makeRng: makeRng, calcHeroStats: calcHeroStats, newState: newState, runTurn: runTurn, checkEnd: checkEnd, hintFor: hintFor, simulate: simulate, phaseIdx: phaseIdx, shopCheck: shopCheck, SHOP: CONST.SHOP, activeKizuna: activeKizuna, kizunaDef: kizunaDef };
 })();
