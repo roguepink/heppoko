@@ -275,6 +275,7 @@ var TOWN = (function () {
     rrect(x - tw / 2, y - 13, tw, 26, 10, fill || 'rgba(255,246,230,.96)', INK, 2); txt(s, x, y + 1, 17, INK, 'center', 900, null);
   }
   function draw() {
+    if (window.TOWN3D && TOWN3D.on()) { TOWN3D.drawOver(); if (SETTINGS.dpad) drawDpad(); return; } // 3D の町(town3d.js): 町は 3D で描き、ここは 字と札だけ
     ctx.fillStyle = '#fff6e6'; ctx.fillRect(0, 0, W, H);
     ctx.save(); ctx.beginPath(); ctx.rect(0, VIEW_Y, W, VIEW_H); ctx.clip();
     var ox = -Math.round(cam.x), oy = VIEW_Y - Math.round(cam.y), MW = MAPW * TILE, MH = MAPH * TILE;
@@ -353,6 +354,7 @@ var TOWN = (function () {
       if (DIALOG.tap()) return;
       if (y < VIEW_Y || y >= VIEW_Y + VIEW_H) return;
       var d = dpadHit(x, y); if (d) { if (d !== 'pad') { held = d; stepDir(d[0], d[1]); } return; }
+      if (window.TOWN3D && TOWN3D.on()) { var w3 = TOWN3D.tapWorld(x, y); if (w3) tapAt(w3.x, w3.y); return; } // 3D: タップした 画面の点 → 町のマス
       tapAt(x + cam.x, y - VIEW_Y + cam.y);
     },
     tapUp: function () { held = null; },
@@ -363,5 +365,6 @@ var TOWN = (function () {
     },
     refresh: function () { refreshStat(); buildPeople(); }
   };
-  return { hero: hero, refresh: function () { refreshStat(); buildPeople(); }, people: function () { return people; }, openGo: openGo, goPlace: goPlace };
+  return { hero: hero, refresh: function () { refreshStat(); buildPeople(); }, people: function () { return people; }, openGo: openGo, goPlace: goPlace,
+    trail: function () { return trail; }, target: function () { return target; } }; // trail・target は 3D の町(town3d.js)が 読む
 })();
