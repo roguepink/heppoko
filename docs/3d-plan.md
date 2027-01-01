@@ -79,3 +79,10 @@
 - 試し版: claude.ai の試しページ(ノブさんだけが開ける)。中身は _check/artifact(試し版だけ three を jsdelivr の公式 three@0.186.1 から読む・はじめの画面なし)
 - 確かめ: iphone-check 9機種×3画面 ○(古い iPhone は 2D)・koukai-check × 0
 - 本番にする前にやること: ノブさんの OK → main へ入れる → アイコン・紹介画像(shots/・ogp.jpg・icon)を新しいへっぽこで撮り直す → 公開の本物で iphone-check
+
+## 2027-01-01 午後 本番に公開(ノブさん「本番に入れていいよ」)
+- 枝 3d-2027-01 を main に早送りで入れた(2fc5fca)。Pages の公開も確認
+- アイコン4つ・ogp.jpg・shots/1〜5 を新しい3Dのへっぽこで撮り直し(撮り方: gltest=hero&zoom=face&face=normal&rot=-12 に放射の背景をはる)。はじめの画面の説明2行も3Dの内容に
+- iphone-check(本物のアドレス): ○。3Dの題名・町を iPhone 15・SE・Android で目で確認。okuri.py line: ○
+- 本物の iPhone・音は まだ見ていない
+- ホームページのカードの絵・アイコン(home-page の /icons/heppoko.webp・/hyoushi/heppoko.jpg)は古い手描きのまま。変えるかは ノブさんに聞いている
