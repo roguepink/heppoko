@@ -70,7 +70,9 @@ var DIALOG = (function () {
   /* へっぽこが話すときは 顔の丸に 手描きの顔(DOLL.faceCanvas)を描く。町の人は 絵文字のまま */
   function setWho(w) {
     who.innerHTML = whoHtml(w); who.style.display = w ? 'flex' : 'none';
-    if (w && w.name === 'へっぽこ' && window.DOLL && DOLL.faceCanvas) {
+    if (w && w.name === 'へっぽこ' && window.HERO3D && HERO3D.drawFace) {
+      var f3 = who.querySelector('.face'); if (f3) { f3.textContent = ''; f3.style.overflow = 'hidden'; f3.style.background = '#fff6e6'; f3.appendChild(heroFaceIcon(w.expr)); }
+    } else if (w && w.name === 'へっぽこ' && window.DOLL && DOLL.faceCanvas) {
       var f = who.querySelector('.face'); if (f) { f.textContent = ''; f.style.overflow = 'hidden'; f.style.background = '#fff6e6'; f.appendChild(DOLL.faceCanvas(50, w.expr || 'smile')); }
     }
   }
@@ -150,6 +152,24 @@ function drawWarmBg(cy) {
   ctx.restore();
   ctx.fillStyle = 'rgba(255,143,200,.16)';
   for (i = 0; i < 18; i++) { var x = (i * 89) % W, y = (i * 137 + 40) % H, r = 8 + (i % 4) * 5; ctx.beginPath(); ctx.arc(x, y + Math.sin(G.t + i) * 4, r, 0, Math.PI * 2); ctx.fill(); }
+}
+/* 会話の窓の へっぽこの顔(新しい 3D のへっぽこと 同じ顔を 平らに描く) */
+var FACE_ICON_MAP = { smile: 'nikkori', happy: 'nikkori', joy: 'yatta', sad: 'nakisou', cry: 'nakisou', worry: 'komari', shock: 'bikkuri', surprise: 'bikkuri', smug: 'doya', sleep: 'sleep' };
+function heroFaceIcon(expr) {
+  var n = 50, k = 2, cv = document.createElement('canvas'); cv.width = cv.height = n * k; cv.style.width = cv.style.height = n + 'px';
+  var c = cv.getContext('2d'), C = HERO3D.COL, S = n * k;
+  var e = HERO3D.FACES.indexOf(expr) >= 0 ? expr : (FACE_ICON_MAP[expr] || 'komari');
+  c.fillStyle = C.skin; c.beginPath(); c.arc(S / 2, S * 0.62, S * 0.46, 0, Math.PI * 2); c.fill();
+  var fc = document.createElement('canvas'); fc.width = 640; fc.height = 480; HERO3D.drawFace(fc.getContext('2d'), e, false, 0);
+  c.drawImage(fc, 130, 220, 380, 240, S * 0.06, S * 0.42, S * 0.88, S * 0.556);
+  /* 前髪 */
+  c.fillStyle = C.hair; for (var i = 0; i < 6; i++) { c.beginPath(); c.arc(S * (0.18 + i * 0.128), S * 0.36, S * 0.1, 0, Math.PI * 2); c.fill(); }
+  /* 大きすぎる かぶと */
+  c.fillStyle = C.helm; c.strokeStyle = '#5a3d2b'; c.lineWidth = k * 1.6;
+  c.beginPath(); c.ellipse(S / 2, S * 0.3, S * 0.5, S * 0.3, 0, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = C.helmD; c.beginPath(); c.roundRect ? c.roundRect(S * -0.02, S * 0.26, S * 1.04, S * 0.08, S * 0.04) : c.rect(S * -0.02, S * 0.26, S * 1.04, S * 0.08); c.fill(); c.stroke();
+  c.fillStyle = C.gold; c.beginPath(); c.arc(S / 2, S * 0.16, S * 0.055, 0, Math.PI * 2); c.fill(); c.stroke();
+  return cv;
 }
 /* ---------- タイトル・絵本の 3D のへっぽこ(3D が無いときは 今までの 2D の人形) ----------
    miniHero(名前, 親の DOM, 'left:..;top:..;width:..;height:..') → { hero, cv } か null */
