@@ -151,6 +151,35 @@ function drawWarmBg(cy) {
   ctx.fillStyle = 'rgba(255,143,200,.16)';
   for (i = 0; i < 18; i++) { var x = (i * 89) % W, y = (i * 137 + 40) % H, r = 8 + (i % 4) * 5; ctx.beginPath(); ctx.arc(x, y + Math.sin(G.t + i) * 4, r, 0, Math.PI * 2); ctx.fill(); }
 }
+/* ---------- タイトル・絵本の 3D のへっぽこ(3D が無いときは 今までの 2D の人形) ----------
+   miniHero(名前, 親の DOM, 'left:..;top:..;width:..;height:..') → { hero, cv } か null */
+var MINI3D = {};
+function miniHero(name, parent, css, bg) {
+  if (!(window.GL && GL.ok && window.HERO3D && HERO3D.create)) return null;
+  try {
+    var M = MINI3D[name];
+    if (!M) {
+      var T = GL.T, sc = new T.Scene(), cam = new T.PerspectiveCamera(24, 1, 0.1, 40);
+      GL.lights(sc, { hemi: 2.1 });
+      cam.position.set(0, 0.95, 4.3); cam.lookAt(0, 0.72, 0);
+      GL.shadow(sc, 0.45, 0.3);
+      var hero = HERO3D.create({ equip: {}, calm: false });
+      sc.add(hero.root);
+      M = MINI3D[name] = { scene: sc, cam: cam, hero: hero, t: 0 };
+    }
+    M.bg = bg || '#fff6e6';
+    var cv = document.createElement('canvas');
+    cv.style.cssText = 'position:absolute;pointer-events:none;' + css;
+    parent.appendChild(cv); M.cv = cv; M.t = 0;
+    GL.portal(name, cv, { scene: M.scene, camera: M.cam, bg: M.bg, update: function (dt) {
+      M.t += dt; var k = Math.min(1, M.t / 0.45); k = 1 - Math.pow(1 - k, 3);
+      M.hero.root.scale.setScalar(0.2 + 0.8 * k);
+      M.hero.root.rotation.y = Math.sin(M.t * 0.8) * 0.35;
+      M.hero.update(dt);
+    } });
+    return M;
+  } catch (e) { console.error('[GL] タイトルの3D', e); return null; }
+}
 SCENES.title = {
   enter: function () {
     HUD.hide(); AUDIO.bgm(null); this.t0 = G.t;
@@ -166,11 +195,21 @@ SCENES.title = {
     tools.appendChild(mute); tools.appendChild(font); t.appendChild(tools);
     t.appendChild(el('div', 'copy', '©2026 ROGUE PINK'));
     ui.appendChild(t);
+    var self = this; this.m3 = null;
+    function put3d() { if (G.scene !== 'title' || self.m3 || !self.node) return; self.m3 = miniHero('title', t, 'left:89px;top:46px;width:212px;height:212px;border-radius:50%;border:4px solid #fff;box-shadow:0 6px 0 rgba(200,150,80,.35);z-index:0;', '#fff4dc');
+      if (self.m3) { self.m3.hero.setPose('hero'); self.m3.hero.setFace('komari'); self.faceT = 0; } }
+    if (window.GL && GL.when) GL.when(put3d);
     function startNew() { clearSave(); dropBattleSave(); P = newPlayer(); go('opening'); } // 古いセーブは消す(「つづきから」に前のデータが残らないように)
   },
-  leave: function () { if (this.node) this.node.remove(); },
+  leave: function () { if (this.node) this.node.remove(); if (this.m3 && window.GL) GL.dropPortal('title'); this.m3 = null; },
+  update: function (dt) {
+    /* 3D のへっぽこ: 勇者ポーズ → ときどき かぶとがずれて あわてる(頼りない) */
+    var m = this.m3; if (!m) return; this.faceT = (this.faceT || 0) + dt;
+    if (this.faceT > 4.2) { this.faceT = 0; var r = Math.random(); if (r < 0.4 && m.hero.slip) m.hero.slip(); else if (r < 0.7) { m.hero.setFace('nikkori', 1.6); m.hero.hop(); } else m.hero.setFace('bikkuri', 1.2); }
+  },
   draw: function () {
     drawWarmBg(150);
+    if (this.m3) { ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.arc(195, 152, 96, 0, Math.PI * 2); ctx.fill(); return; }
     /* へっぽこ人形が 札束を持って ゆれる */
     var k = easeBack((G.t - (this.t0 || 0)) / 0.6), sw = Math.sin(G.t * 2.2) * 0.07;
     ctx.save(); ctx.translate(195, 240); ctx.rotate(sw); ctx.scale(k, k); ctx.translate(-195, -240);
@@ -210,13 +249,17 @@ SCENES.opening = {
       else { pc.em.forEach(function (e) { h += '<span>' + e + '</span>'; }); pic.style.fontSize = pc.em.length > 2 ? '86px' : '100px'; }
       pic.classList.remove('pop'); pic.innerHTML = h; void pic.offsetWidth; pic.classList.add('pop');
       self.doll = pc.doll || null; self.t0 = G.t;
+      if (!self.m3 && self.doll) self.m3 = miniHero('opening', node, 'left:95px;top:158px;width:200px;height:220px;border-radius:50%;', '#fff1c9');
+      if (self.m3) { self.m3.cv.style.display = self.doll ? 'block' : 'none'; if (self.doll) { self.m3.t = 0;
+        var FACE = { jump: 'yatta', hero: 'doya', smug: 'doya', money: 'nikkori', normal: 'komari' };
+        self.m3.hero.setPose(self.doll === 'normal' ? null : self.doll); self.m3.hero.setFace(FACE[self.doll] || 'normal'); } }
       var dd = ''; for (var k = 0; k < lines.length; k++) dd += k === i ? '●' : '○'; dots.textContent = dd;
     }
     showLine();
     node.addEventListener('click', function () { if (done) return; i++; if (i < lines.length) showLine(); else finish(); });
     function finish() { if (done) return; done = true; HUD.show(); go('town', { fresh: true }); }
   },
-  leave: function () { if (this.node) this.node.remove(); },
+  leave: function () { if (this.node) this.node.remove(); if (this.m3 && window.GL) GL.dropPortal('opening'); this.m3 = null; },
   draw: function () {
     ctx.fillStyle = '#f3e3c8'; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = 'rgba(255,255,255,.35)'; for (var i = 0; i < 16; i++) { ctx.beginPath(); ctx.arc((i * 71) % W, (i * 113) % H, 6 + (i % 3) * 4, 0, Math.PI * 2); ctx.fill(); }
@@ -224,7 +267,7 @@ SCENES.opening = {
     ctx.save(); ctx.shadowColor = 'rgba(90,61,43,.25)'; ctx.shadowOffsetY = 6; rrect(14, 76, 362, 640, 30, '#fffaf0', PAL.ink, 4); ctx.restore();
     ctx.save(); ctx.setLineDash([8, 7]); rrect(26, 88, 338, 616, 22, null, '#ecd6b8', 3); ctx.restore();
     ctx.fillStyle = '#fff1c9'; ctx.beginPath(); ctx.ellipse(195, 268, 150, 112, 0, 0, Math.PI * 2); ctx.fill();   // 絵の下の まるい日だまり
-    if (this.doll) {
+    if (this.doll && !this.m3) {
       var k = easeBack((G.t - this.t0) / 0.5), bob = Math.sin(G.t * 3) * 4;
       ctx.save(); ctx.translate(195, 360); ctx.scale(k, k); ctx.translate(-195, -360);
       DOLL.draw(195, 262 + bob, 0.5, { pose: this.doll, noEmpty: true, equip: {} });
