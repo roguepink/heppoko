@@ -85,7 +85,7 @@
     var out = [];
     for (var i = 0; i < list.length && out.length < 10; i++) {
       var cpn = list[i]; if (!cpn) continue;
-      out.push({ emoji: cpn.emoji || '🙂', name: cpn.name || '', count: cpn.count || 1 });
+      out.push({ id: cpn.id, emoji: cpn.emoji || '🙂', name: cpn.name || '', count: cpn.count || 1 });   // id は 3D の 写真で 使う
     }
     return out;
   }

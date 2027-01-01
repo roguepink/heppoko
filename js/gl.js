@@ -437,6 +437,7 @@ var GL = (function () {
     X.info.calls = R.info.render.calls; X.info.tris = R.info.render.triangles;
   };
 
+  X.setOutline = setOutline;   // 係D: 記念写真を 好きな大きさで 描くときに ふちの線の太さを 合わせる
   X.boot = boot;
   return X;
 })();

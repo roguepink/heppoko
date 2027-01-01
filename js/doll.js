@@ -1906,6 +1906,10 @@ var DOLL = (function () {
     var c = T.c, t = opts.t !== undefined ? opts.t : (typeof G !== 'undefined' ? G.t : 0);
     var bg = ((opts.bg | 0) % 3 + 3) % 3, pose = opts.pose || 'peace', comps = opts.comps || [];
     c.save(); c.beginPath(); c.rect(0, 0, 360, 450); c.clip();
+    /* 3D が 使えるときは 背景・へっぽこ・仲間を 3D で 描く(battle3d.js の PHOTO3D)。だめなら 今までの 2D */
+    var d3 = false;
+    if (!opts.no3d && window.PHOTO3D && PHOTO3D.ok()) { try { d3 = PHOTO3D.draw(c, opts); } catch (e) { d3 = false; } }
+    if (!d3) {
     BG_FUNCS[bg](T, t);
     /* 仲間はポーズに合わせて全員 少しだけ同じ動き */
     var sync = pose === 'peace' ? { dy: -2 - Math.abs(Math.sin(t * 4)) * 2 } : pose === 'jump' ? { dy: -8 } : pose === 'smug' ? { rot: -0.1 } :
@@ -1918,6 +1922,7 @@ var DOLL = (function () {
     if (!lie) hero();
     for (i = 0; i < front.length; i++) drawComp(T, front[i], FRONT_X[i], frontY, 52, sync);
     if (lie) hero();
+    }
     /* 下の帯(金色)。題は opts.title(DATA.TEXTS.photoTitle)。長ければ 字を小さくして 1行に収める */
     c.fillStyle = '#ffd84d'; c.fillRect(0, 400, 360, 42);
     c.fillStyle = INK; c.fillRect(0, 400, 360, 2.5); c.fillRect(0, 439.5, 360, 2.5);
@@ -1952,7 +1957,8 @@ var DOLL = (function () {
     canvas.width = w; canvas.height = h;
     var c = canvas.getContext('2d');
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h);
-    c.save(); c.scale(w / 360, h / 450); drawPhoto(rawTools(c), opts); c.restore();
+    var o2 = {}; for (var k in opts) o2[k] = opts[k]; o2.save = true;   // 保存用(3D は 大きく 描きなおす)
+    c.save(); c.scale(w / 360, h / 450); drawPhoto(rawTools(c), o2); c.restore();
     return canvas;
   }
 

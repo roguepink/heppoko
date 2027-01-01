@@ -221,6 +221,7 @@ var BATTLEUI = (function () {
     if (e.target === 'hero') return e.kind === 'guarded' ? 'へっぽこは ふんばった! ' + fmtNum(e.amount) + ' の ダメージ' : 'へっぽこに ' + fmtNum(e.amount) + ' の ダメージ!';
     var c = compOf(e.target); return (c ? c.name : 'なかま') + 'に ' + fmtNum(e.amount) + ' の ダメージ!';
   }
+  function on3d() { return !!(window.BATTLE3D && BATTLE3D.active()); }   // 3D の 決戦が 動いているか(係D)
   function startEvent(e) {
     S.cur = e; var d = (DUR[e.type] || 0.5) * speedMul(); S.wait = d;
     switch (e.type) {
@@ -388,6 +389,7 @@ var BATTLEUI = (function () {
     if (SETTINGS.speed === 1 && TAPWAIT[e.type] && e.type !== 'mood' && !e.auto) S.wait = Infinity;
     if (SETTINGS.speed === 1 && e.type === 'mood' && e.text) S.wait = Infinity;
     S.msgDirty = true;
+    if (window.BATTLE3D) BATTLE3D.event(e, S);   // 3D の 動き(係D)
   }
 
   /* ---------- 勝ったあとの 電車代の くだり(文は DATA.TEXTS.victoryTrain。無いときは ここの文) ---------- */
@@ -447,6 +449,7 @@ var BATTLEUI = (function () {
   function choose(cmd) {
     if (!S || S.mode !== 'wait') return false;
     S.mode = 'play'; setCmdsEnabled(false); hideGrid(); hideBubble();
+    if (window.BATTLE3D) BATTLE3D.cmd(cmd);
     S.dom.hint.textContent = ''; hide(S.dom.hint); S.dom.bGuard.classList.remove('guardglow'); S.dom.bGuard.style.transform = '';
     var firstTurn = S.st.turn === 1;
     var res = BATTLE.runTurn(S.st, cmd, ITEMSREF(), window.DATA.BOSS, S.rng);
@@ -682,11 +685,13 @@ var BATTLEUI = (function () {
       }
     },
     leave: function () {
+      if (window.BATTLE3D) BATTLE3D.stop();
       if (S && S.dom && S.dom.root.parentNode) S.dom.root.parentNode.removeChild(S.dom.root);
       S = null;
     },
     update: function (dt) {
       if (!S) return;
+      if (!S.b3 && window.BATTLE3D) { S.b3 = true; BATTLE3D.start(S); }   // 3D の 舞台(three が 読めたら。読めないときは 2D のまま)
       // 時計まわり
       if (S.peelT > 0) S.peelT -= dt; if (S.barFlash > 0) S.barFlash -= dt; if (S.warnT > 0) S.warnT -= dt; if (S.yellow > 0) S.yellow -= dt;
       if (S.heroPop > 0) S.heroPop -= dt; if (S.moodPop > 0) S.moodPop -= dt;
@@ -761,6 +766,11 @@ var BATTLEUI = (function () {
 
   /* ========== 描く ========== */
   function drawBg() {
+    if (on3d()) {
+      var g3 = ctx.createLinearGradient(0, 560, 0, 680); g3.addColorStop(0, 'rgba(14,6,28,0)'); g3.addColorStop(1, 'rgba(14,6,28,.4)');
+      ctx.fillStyle = g3; ctx.fillRect(80, 560, W - 50, 120); ctx.fillStyle = 'rgba(14,6,28,.4)'; ctx.fillRect(80, 680, W - 50, H);   // 札の うしろだけ 少し 暗く(へっぽこの 所は 暗くしない)
+      return;
+    }
     var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1a0b2e'); g.addColorStop(1, '#3a1050');
     ctx.fillStyle = g; ctx.fillRect(-30, -30, W + 60, H + 60);
     var dim = S.st.comps.filter(function (c) { return S.view.comps[c.id] && S.view.comps[c.id].alive; }).length <= 3;
@@ -773,6 +783,7 @@ var BATTLEUI = (function () {
   }
   function drawBoss() {
     if (S.spin >= 2.2) return; // 消えた
+    var d3 = on3d();
     var dy = 0, sc = 1, rot = 0, alpha = 1, atk = 0, ph = S.view.phase || 0;
     if (S.lunge) { var lw = Math.sin(Math.PI * S.lunge.t / 0.3); dy = lw * S.lunge.amp; if (S.lunge.amp > 0) atk = lw; }
     if (S.bigT >= 0 && S.bigT < 1.2) { sc = 1 + 0.25 * Math.sin(Math.PI * S.bigT / 1.2); atk = Math.max(atk, Math.sin(Math.PI * S.bigT / 1.2)); } // 大技: ふくらむ
@@ -780,10 +791,11 @@ var BATTLEUI = (function () {
     if (S.spin < 0 && !reduced) rot = Math.sin(G.t * Math.PI) * (ph >= 3 ? 1.5 : 3) * Math.PI / 180; // ゆらゆら(大きい姿は 少しだけ)
     var hp = S.view.bossMax ? S.shownBossHp / S.view.bossMax : 1;
     // 足元の炎(段階が上がるほど 大きく 外へ。のんきな 最初の姿には 出さない)
-    if (S.spin < 0 && !S.morph && ph >= 1) {
+    if (S.spin < 0 && !S.morph && ph >= 1 && !d3) {
       var fl = 1 + 0.12 * Math.sin(G.t * 9), fl2 = 1 + 0.12 * Math.cos(G.t * 7), fx = [0, 84, 108, 160][ph], fsz = [0, 40, 50, 46][ph];
       ATL.draw('🔥', BOSS_CX - fx, 284, fsz * fl); ATL.draw('🔥', BOSS_CX + fx, 284, fsz * fl2);
     }
+    if (!d3) {
     ctx.save(); ctx.translate(BOSS_CX, BOSS_CY + dy); ctx.rotate(rot); ctx.scale(sc, sc); ctx.globalAlpha = alpha;
     if (window.BOSSART) BOSSART.draw(ctx, ph, { t: G.t, mood: S.view.mood, hp: hp, hurt: S.peelT > 0 ? clamp(S.peelT / 0.6, 0, 1) : 0, atk: atk, dead: S.spin >= 0, reduced: reduced,
       morph: S.morph ? S.morph.t / S.morph.dur : null, from: S.morph ? S.morph.from : null });
@@ -794,6 +806,7 @@ var BATTLEUI = (function () {
       if (ph === 2) ATL.draw('💦', -hd.x - 14, hd.y + 14 + ((sw + 0.5) % 1) * 24, 30, 1 - ((sw + 0.5) % 1) * 0.6);
     }
     ctx.restore();
+    }
     // 気分の絵文字(頭の右上・大きく)
     var m = S.view.mood;
     if (m && m !== 'normal' && BATTLE.MOODS[m] && S.spin < 0 && !S.morph) {
@@ -883,6 +896,8 @@ var BATTLEUI = (function () {
     txt(Math.ceil(S.shownHeroHp) + '/' + S.view.heroMax, 376, HERO_Y + 1, 18, low ? '#ffb3b3' : '#fff', 'right', 900, null);
     var gridOpen = S.dom && S.dom.root.classList.contains('gridopen') && S.mode === 'wait';
     // ===== 下の空き: 床の光と へっぽこの人形(左) =====
+    if (on3d()) { /* 3D の へっぽこが 立っている */ }
+    else {
     ctx.save(); ctx.globalAlpha = 0.5; ctx.fillStyle = '#5b3a8a'; ctx.beginPath(); ctx.ellipse(DOLL_X, 772, 40, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     if (window.DOLL && DOLL.draw) {
       var hx = 0; if (S.rowShake && S.rowShake.target === 'hero') hx = Math.sin(S.rowShake.t * 60) * 6;
@@ -891,6 +906,7 @@ var BATTLEUI = (function () {
       var ds = DOLL_S * (S.heroPop > 0 ? 1 + 0.12 * (S.heroPop / 0.3) : 1);
       try { DOLL.draw(DOLL_X + hx, DOLL_Y, ds, { pose: pose, face: face || undefined, noEmpty: true }); } catch (e) {}
     } else ATL.draw(S.heroFace, DOLL_X, DOLL_Y, 48);
+    }
     if (gridOpen) { drawStrip(); return; }
     // ===== 「なかま のこり 7/10」 =====
     var n = S.st.comps.length, al = aliveCount();
