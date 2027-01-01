@@ -253,13 +253,13 @@ GL.def(function (THREE) {
     });
   }
   /* 段階ごとの カメラ: 大魔王の 足が 画面の y≈262、頭が 上の帯の 少し下 */
-  var FEET_Y = 262, TOP_Y = [36, 34, 32, 30];
+  var FEET_Y = [390, 390, 392, 396], TOP_Y = [58, 52, 44, 30], CAMH = [0.42, 0.4, 0.34, 0.2];   // 上の帯(64)の すぐ下から、へっぽこの 体力(548)の 上まで。竜は 下から あおる
   function solveCam(ph) {
-    var Hb = B.boss.height(ph) * BW + 0.4 * BOSS3D.SIZE[ph] * BW, F = 390 / Math.tan(15 * PI / 180), h = Hb * 0.42 + 1.5, best = null;
+    var Hb = B.boss.height(ph) * BW + 0.4 * BOSS3D.SIZE[ph] * BW, F = 390 / Math.tan(15 * PI / 180), h = Hb * CAMH[ph] + 1.5, best = null;
     function sy(y, D, th) { var dy = y - h, depth = -dy * Math.sin(th) + D * Math.cos(th), vert = dy * Math.cos(th) + D * Math.sin(th); return 390 - F * vert / depth; }
-    for (var th = -0.05; th < 0.35; th += 0.004) {
+    for (var th = -0.25; th < 0.35; th += 0.004) {
       var lo = 5, hi = 200;   // 足の 位置が 合う 距離を さがす
-      for (var it = 0; it < 30; it++) { var mid = (lo + hi) / 2; if (sy(0, mid, th) > FEET_Y) lo = mid; else hi = mid; }
+      for (var it = 0; it < 30; it++) { var mid = (lo + hi) / 2; if (sy(0, mid, th) > FEET_Y[ph]) lo = mid; else hi = mid; }
       var D = (lo + hi) / 2, err = Math.abs(sy(Hb, D, th) - TOP_Y[ph]);
       if (!best || err < best.err) best = { err: err, D: D, th: th };
     }
@@ -278,7 +278,7 @@ GL.def(function (THREE) {
   function shake(a, d) { if (a >= B.shakeA * (B.shakeT / B.shakeD) || B.shakeT <= 0) { B.shakeA = a; B.shakeT = d; B.shakeD = d; } }
 
   /* ---------- へっぽこの 立ち位置(画面の 左下 = 2D の 人形の 場所に 合わせて 毎フレーム) ---------- */
-  var HERO_SX = 46, HERO_SY = 776, HERO_PX = 116;
+  var HERO_SX = 50, HERO_SY = 534, HERO_PX = 104;   // 3D の決戦の 配置(battle-ui.js の HERO3_X・HERO3_Y と 同じ)
   var _r = null, _pl = null, _v2 = null;
   function placeHero() {
     if (!_r) { _r = new T.Raycaster(); _pl = new T.Plane(V(0, 1, 0), 0); _v2 = new T.Vector2(); }
@@ -470,7 +470,8 @@ GL.def(function (THREE) {
   function bossDie() {
     B.boss.die(); zoomTo(0.3, 2.2);
     var c = B.boss.anchor('chest');
-    B.fx.flash(c, '#fff2c0', 24, 0.7); B.fx.burst(c, '#ffe066', 50, 10, 0.9, 1.4, 1); B.fx.stars(c, '#ffffff', 16, 6, 1);
+    B.fx.flash(c, '#fff2c0', 24, 0.7); B.fx.burst(c, '#ffe066', 50, 10, 0.9, 1.4, 1); B.fx.stars(c, '#ffffff', 16, 6, 1); B.st.flash = 1; shake(1.4, 1.0);
+    [0.35, 0.7, 1.05].forEach(function (d, i) { setTimeout(function () { if (!B) return; var q = c.clone().add(V(rnd(-2, 2), rnd(-1.5, 2), 0.5)); B.fx.flash(q, i === 2 ? '#ffffff' : '#ffd08a', 14 + i * 6, 0.45); B.fx.burst(q, i % 2 ? '#ff9a4a' : '#ffe066', 24, 8, 0.7, 0.9, 0.8); B.fx.puff(q, '#4a3a5a', 6, 3, 3, 1.4, 1.5, 0.5); shake(0.7 + i * 0.3, 0.45); if (i === 2) { B.fx.ring(V(0, 0.2, 0), '#fff2c0', 2, 26, 1.0, 0); B.fx.pillar(V(0, 0, 0), '#fff2c0', 3.5, 40, 1.2); B.st.flash = 1; } }, d * 1000); });   // 光の 爆発が つづけて 3回(最後は 白く 大きく)
     /* 王冠(三世の ねふだ つき)だけ ぽーんと とんで 落ちてくる */
     setTimeout(function () {
       if (!B) return;
@@ -575,14 +576,17 @@ GL.def(function (THREE) {
     var fx = B.fx, target = V(0, 0.5, 8 * (B.compK || 1));
     if (meteor) {
       var from = V(-18, 40, -20);
+      fx.ring(target.clone().setY(0.1), '#ff4a2a', 7, 1.5, 0.75, 0);   // 落ちる 場所に 赤い 印(先に 見える)
       fx.shot(from, target, '#ff8a3a', 4.0, 0.75, 0, function (p) {
         fx.flash(p.clone().add(V(0, 2, 0)), '#ffd08a', 30, 0.6); fx.burst(p, '#ff7a2a', 60, 14, 1.1, 1.2, 1); fx.burst(p, '#ffe066', 30, 9, 0.8, 1.0, 1);
         fx.ring(p, '#ffb84d', 1, 16, 0.8, 0); fx.puff(p, '#5a3a4a', 16, 6, 3.5, 1.6, 1.5, 0.8); B.st.flash = 1; shake(1.2, 0.8);
+        setTimeout(function () { if (!B) return; fx.ring(p, '#ffe0a0', 2, 22, 0.9, 0); fx.puff(p.clone().add(V(0, 1.5, 0)), '#3a2a3a', 10, 3, 4.5, 2.2, 2.5, 0.6); shake(0.6, 0.5); }, 260);   // 2度目の 波と 立ちのぼる 煙
       });
       for (var i = 0; i < 18; i++) fx.add({ p: from.clone().add(V(rnd(-2, 2), rnd(-2, 2), 0)), v: [(target.x - from.x) / 0.9, (target.y - from.y) / 0.9, (target.z - from.z) / 0.9], col: '#ffb84d', s: 2.5, s1: 0.5, life: 0.75, delay: i * 0.03 });
     } else {
       var c = B.boss.anchor('chest');
-      fx.flash(c, '#c080ff', 20, 0.5);
+      fx.flash(c, '#c080ff', 20, 0.5); shake(0.35, 0.5);
+      for (var j = 0; j < 14; j++) { var a = j / 14 * PI * 2; fx.add({ p: c.clone().add(V(Math.cos(a) * 5, Math.sin(a) * 5, 0)), v: [-Math.cos(a) * 12, -Math.sin(a) * 12, 0], col: '#e0b0ff', s: 0.9, s1: 0.2, life: 0.4 }); }   // 光が 胸へ 集まる(ため)
       for (var k = 0; k < 3; k++) (function (k) { setTimeout(function () { if (!B) return; fx.ringV(c.clone().lerp(target, 0.3 + k * 0.3), '#a040ff', 1, 14, 0.6, B.cam); }, k * 160); })(k);
       fx.shot(c, target, '#7a2ac8', 3.5, 0.5, 0, function (p) { fx.flash(p.clone().add(V(0, 2, 0)), '#e0b0ff', 30, 0.6); fx.burst(p, '#b060ff', 60, 13, 1.0, 1.2, 1); fx.ring(p, '#c080ff', 1, 16, 0.8, 0); fx.puff(p, '#2a1040', 18, 7, 3.5, 1.6, 1.4, 0.85); B.st.flash = 1; shake(1.2, 0.8); });
     }
@@ -649,7 +653,7 @@ GL.def(function (THREE) {
       var dd = 4.2, p = camPoint(dd, 262 + 45, lerp(195 + side * 330, sx, arrive)), px2 = Math.min(92, slotW * 0.85) * dd * Math.tan(c.fov * PI / 360) * 2 / (window.innerHeight / SC);
       var fly = seg(k, 0.72, 0.94);
       if (fly > 0) { var tg = B.boss.anchor('chest'); p.lerp(tg, ease(fly)); if (!o.flew) { o.flew = 1; B.fx.burst(p.clone(), C.col, 12, 3, 0.25, 0.5, 0.5); } if (Math.random() < 0.9) B.fx.add({ p: p.clone(), col: C.col, s: 0.8, s1: 0, life: 0.35 }); }
-      if (fly >= 1 && !o.hit) { o.hit = 1; B.fx.flash(B.boss.anchor('chest'), C.col, 10, 0.4); B.boss.hurt(0.8); }
+      if (fly >= 1 && !o.hit) { o.hit = 1; var hc = B.boss.anchor('chest'); B.fx.flash(hc, C.col, 10, 0.4); B.boss.hurt(0.8); B.fx.burst(hc, C.col, 14, 6, 0.5, 0.6, 0.5); if (i === C.mem.length - 1) { B.fx.ringV(hc, '#ffffff', 1, 12, 0.5, B.cam); B.fx.stars(hc, '#fff3a0', 10, 5, 0.6); B.st.flash = 0.6; shake(0.9, 0.5); } }
       o.root.visible = fly < 1;
       o.root.position.copy(p);
       o.root.quaternion.copy(c.quaternion);

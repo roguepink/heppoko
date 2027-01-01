@@ -11,6 +11,10 @@ var BATTLEUI = (function () {
   var CARD_X0 = 84, CARD_X1 = 386, CARD_TOP = 670, CARD_H = 54, SUM_Y = 658; // 仲間の札の場所と「なかま のこり」の札
   var STRIP_Y = 558, STRIP_H = 46;                // 一覧を開いたとき: 一覧の上に 小さく 仲間の列
   var MID_Y = 382;                        // 「みんなに 合計」などの数字を出す場所(ヒントの吹き出しと同じ帯。演出中は吹き出しが出ない)
+  /* 3D の決戦の 配置(2027-01 係F): 大魔王を 大きく 見せるため、下の 操作を ぎゅっと まとめる。
+     上の帯 0〜64 / 3D 64〜534 / へっぽこの 体力(細い) 548 / 文の箱 566〜642 / ボタン 652〜710 / 仲間の 体力(1列) 722〜774。
+     一覧を ひらいている間は いままでの 配置(文 430・ボタン 504・仲間の列 558・一覧 610〜)で、へっぽこの 体力は 404 */
+  var HERO_Y3 = 548, STRIP_Y3 = 722, STRIP_H3 = 52, HERO_Y3G = 404, HERO3_X = 50, HERO3_Y = 534;
   var LAYERS = ['#8a2be2', '#4a148c', '#1565c0', '#2e7d32', '#f9a825', '#ef6c00', '#c62828']; // 7 層(外から)
   // 1 つの出来事を見せる時間(秒)。設計 8-3。速さ「はやい」では ×0.5。1 ターン 5〜7 秒くらいになるよう 短め
   var DUR = { text: 0.7, say: 1.8, boss: 0.8, act: 0.7, damage: 0.4, group: 0.9, compgroup: 1.0, party: 1.3, combo: 1.4, bigattack: 2.4, bigdmg: 1.2, phase: 1.0, morph: 2.0, mood: 1.1, warn: 0.9, heal: 0.5, revive: 0.9, down: 0.9, finisher: 2.6, kizuna: 2.3, win: 2.2, lose: 1.8, bigtext: 1.5, pay: 1.8 };
@@ -59,6 +63,7 @@ var BATTLEUI = (function () {
   function compIdx(id) { for (var i = 0; i < S.st.comps.length; i++) if (S.st.comps[i].id === id) return i; return -1; }
   // 仲間の札: 人形の右に 2 段(5 組以下なら 1 段)。cardOf(i) = 札の左上・幅・まん中
   function cardOf(i) {
+    if (on3d()) { var sy = stripY(), x0 = 58, nn = Math.max(1, S.st.comps.length), ww = Math.min(44, (382 - x0) / nn); return { x: x0 + ww * i, y: sy - 30, w: ww, cx: x0 + ww * (i + 0.5), ey: sy + 14 }; }   // 3D: 下の 1列(数字の 出る 所は 列の すぐ上)
     var n = S.st.comps.length, rows = n <= 5 ? 1 : 2, cols = Math.max(1, Math.ceil(n / rows));
     var w = Math.min(72, (CARD_X1 - CARD_X0) / cols), sx = CARD_X0 + ((CARD_X1 - CARD_X0) - w * cols) / 2;
     var r = Math.floor(i / cols), c = i % cols, top = rows === 1 ? CARD_TOP + 22 : CARD_TOP + r * (CARD_H + 2);
@@ -66,6 +71,9 @@ var BATTLEUI = (function () {
   }
   function compX(i) { return cardOf(i).cx; }
   function compY(i) { return cardOf(i).ey; }
+  function on3d() { return !!(window.BATTLE3D && BATTLE3D.active()); }   // 3D の 決戦が 動いているか(係D)
+  function gridOn() { return !!(S && S.dom && S.dom.root.classList.contains('gridopen') && S.mode === 'wait'); }
+  function stripY() { return gridOn() ? STRIP_Y : STRIP_Y3; }
   function layersOf(hp) { var p = S.view.bossMax ? hp / S.view.bossMax : 0; return p <= 0 ? 0 : Math.ceil(p * 7 - 1e-9); }
 
   /* ---------- 演出の小道具 ---------- */
@@ -78,7 +86,7 @@ var BATTLEUI = (function () {
   }
   function dmgFloaterAlly(target, amount, kind) {
     var x, y, size = 24;
-    if (target === 'hero') { x = DOLL_X + 46; y = DOLL_Y - 70; }
+    if (target === 'hero') { x = on3d() ? HERO3_X + 52 : DOLL_X + 46; y = on3d() ? HERO3_Y - 86 : DOLL_Y - 70; }
     else { var i = compIdx(target); if (i < 0) i = 0; x = compX(i); y = cardOf(i).y + 34; size = 18; } // 仲間は 自分の札の中に(となりの札に かからない)
     var txtS = kind === 'miss' ? 'ミス' : (kind === 'heal' ? '+' : '') + fmtNum(amount);
     floater({ x: x, y: y, text: txtS, size: size, grow: size, color: kind === 'heal' ? '#9df29d' : '#ff6a6a', stroke: PAL.ink, rise: target === 'hero' ? 22 : 16, bounce: true, dur: kind === 'heal' ? 1.1 : 0.9, guard: kind === 'guarded' && target === 'hero' });
@@ -133,7 +141,7 @@ var BATTLEUI = (function () {
 
   /* ---------- メッセージ窓 ---------- */
   function setMsg(lines, replace) {
-    var max = bigFont() ? 2 : 3, perRow = bigFont() ? 14 : 17; // 窓に入る行数と 1 行の字数(だいたい)
+    var max = bigFont() || on3d() ? 2 : 3, perRow = bigFont() ? 14 : 17; // 窓に入る行数と 1 行の字数(だいたい)。3D の決戦は 文の箱を 小さく(2行)
     if (replace) S.msgLines = lines.slice(); else lines.forEach(function (l) { S.msgLines.push(l); });
     var rows = function () { return S.msgLines.reduce(function (a, l) { return a + Math.max(1, Math.ceil(l.length / perRow)); }, 0); };
     for (var guard = 0; rows() > max && guard < 12; guard++) { // はみ出すとき: まず仲間のセリフ「…」を落とし、それでもなら古い行を捨てる
@@ -221,7 +229,6 @@ var BATTLEUI = (function () {
     if (e.target === 'hero') return e.kind === 'guarded' ? 'へっぽこは ふんばった! ' + fmtNum(e.amount) + ' の ダメージ' : 'へっぽこに ' + fmtNum(e.amount) + ' の ダメージ!';
     var c = compOf(e.target); return (c ? c.name : 'なかま') + 'に ' + fmtNum(e.amount) + ' の ダメージ!';
   }
-  function on3d() { return !!(window.BATTLE3D && BATTLE3D.active()); }   // 3D の 決戦が 動いているか(係D)
   function startEvent(e) {
     S.cur = e; var d = (DUR[e.type] || 0.5) * speedMul(); S.wait = d;
     switch (e.type) {
@@ -609,6 +616,17 @@ var BATTLEUI = (function () {
       '#battle .cmds button.leaf { background:var(--leaf,#9be38a); box-shadow:0 5px 0 var(--leaf-d,#5fb84e); }',
       '#battle .grid button.off { opacity:.8; }',
       '#battle .grid button.off small { color:#c62828; opacity:1 !important; }',
+      /* 3D の 決戦(#battle.b3d): 文の箱を 2行に・ボタンを 少し 低く・下へ まとめる(大魔王を 大きく 見せる)。一覧を ひらいたら 上の いままでの 配置 */
+      '#battle.b3d .msg { top:566px; height:76px; padding:7px 14px; font-size:18px; line-height:1.45; border-radius:18px; }',
+      'html[data-font="big"] #battle.b3d .msg { top:558px; height:86px; font-size:21px; line-height:1.4; }',
+      '#battle.b3d .msg .next { bottom:2px; font-size:14px; }',
+      '#battle.b3d .cmds { top:652px; }',
+      '#battle.b3d .cmds button { min-height:58px; height:58px; }',
+      '#battle.b3d .hint { top:478px; }',
+      '#battle.b3d:not(.gridopen) .bubble { top:560px; }',
+      '#battle.b3d.gridopen .msg, html[data-font="big"] #battle.b3d.gridopen .msg { top:430px; height:66px; padding:5px 14px; font-size:17px; line-height:1.38; }',
+      '#battle.b3d.gridopen .cmds { top:504px; }',
+      '#battle.b3d.gridopen .cmds button { min-height:48px; height:48px; }',
       '#battle .bubble { position:absolute; left:8px; top:430px; width:374px; min-height:86px; box-sizing:border-box; background:var(--cream,#fff6e6); color:var(--ink,#5a3d2b); border:3px solid var(--ink,#5a3d2b); border-radius:18px; padding:8px 14px; font-size:17px; font-weight:800; line-height:1.45; z-index:5; box-shadow:0 5px 0 rgba(0,0,0,.35); }'
     ].join('\n');
     document.head.appendChild(st);
@@ -692,6 +710,7 @@ var BATTLEUI = (function () {
     update: function (dt) {
       if (!S) return;
       if (!S.b3 && window.BATTLE3D) { S.b3 = true; BATTLE3D.start(S); }   // 3D の 舞台(three が 読めたら。読めないときは 2D のまま)
+      var is3 = on3d(); if (S.dom && S.dom.root.classList.contains('b3d') !== is3) { S.dom.root.classList.toggle('b3d', is3); S.msgDirty = true; }
       // 時計まわり
       if (S.peelT > 0) S.peelT -= dt; if (S.barFlash > 0) S.barFlash -= dt; if (S.warnT > 0) S.warnT -= dt; if (S.yellow > 0) S.yellow -= dt;
       if (S.heroPop > 0) S.heroPop -= dt; if (S.moodPop > 0) S.moodPop -= dt;
@@ -767,8 +786,8 @@ var BATTLEUI = (function () {
   /* ========== 描く ========== */
   function drawBg() {
     if (on3d()) {
-      var g3 = ctx.createLinearGradient(0, 560, 0, 680); g3.addColorStop(0, 'rgba(14,6,28,0)'); g3.addColorStop(1, 'rgba(14,6,28,.4)');
-      ctx.fillStyle = g3; ctx.fillRect(80, 560, W - 50, 120); ctx.fillStyle = 'rgba(14,6,28,.4)'; ctx.fillRect(80, 680, W - 50, H);   // 札の うしろだけ 少し 暗く(へっぽこの 所は 暗くしない)
+      var g3 = ctx.createLinearGradient(0, 500, 0, 600); g3.addColorStop(0, 'rgba(14,6,28,0)'); g3.addColorStop(1, 'rgba(14,6,28,.55)');
+      ctx.fillStyle = g3; ctx.fillRect(-30, 500, W + 60, 100); ctx.fillStyle = 'rgba(14,6,28,.55)'; ctx.fillRect(-30, 600, W + 60, H);   // 下の 操作の うしろだけ 少し 暗く(3D は 上を 広く 見せる)
       return;
     }
     var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1a0b2e'); g.addColorStop(1, '#3a1050');
@@ -820,7 +839,8 @@ var BATTLEUI = (function () {
     }
   }
   function drawHud() {
-    ctx.fillStyle = 'rgba(27,20,48,.92)'; ctx.fillRect(-30, -30, W + 60, 82);
+    if (on3d()) { var gh = ctx.createLinearGradient(0, 0, 0, 84); gh.addColorStop(0, 'rgba(20,12,38,.9)'); gh.addColorStop(0.6, 'rgba(20,12,38,.62)'); gh.addColorStop(1, 'rgba(20,12,38,0)'); ctx.fillStyle = gh; ctx.fillRect(-30, -30, W + 60, 114); }
+    else { ctx.fillStyle = 'rgba(27,20,48,.92)'; ctx.fillRect(-30, -30, W + 60, 82); }
     txt(S.st.boss.name, 8, 14, 17, '#fff', 'left', 900, null);
     txt(fmtBig(S.shownBossHp), W - 8, 14, 17, S.view.bossHp <= 0 ? '#ff6a6a' : '#fff', 'right', 900, null);
     var bx = 8, by = 30, bw = 374, bh = 16, k = layersOf(S.shownBossHp), top = 7 - k;
@@ -884,6 +904,7 @@ var BATTLEUI = (function () {
     rrect(x - w / 2, y - size * 0.75, w, size * 1.5, size * 0.75, bg, edge, 2); txt(label, x, y + 1, size, fg, 'center', 900, null);
   }
   function drawAllies() {
+    if (on3d()) { drawAllies3d(); return; }
     // ===== へっぽこの HP の行(炎の下・横いっぱいの札) =====
     var p = S.view.heroMax ? S.shownHeroHp / S.view.heroMax : 0, low = p <= 0.3 && S.view.heroHp > 0, on = Math.floor(G.t * 4) % 2 === 0;
     rrect(8, HERO_Y - 17, 374, 34, 17, 'rgba(27,20,48,.82)', low && on ? '#ff4d4d' : 'rgba(255,246,230,.75)', low ? 3 : 2);
@@ -935,21 +956,37 @@ var BATTLEUI = (function () {
       }
     });
   }
-  // 一覧を開いているとき: 一覧の上に 小さな 仲間の列(絵文字と HP バーだけ)
-  function drawStrip() {
+  /* 3D の 決戦: へっぽこの 体力は 文の箱の 上に 細く、仲間は 下に 1列(絵文字と 体力の 棒だけ)。大魔王と 舞台を 大きく 見せる */
+  function drawAllies3d() {
+    var g = gridOn(), y = g ? HERO_Y3G : HERO_Y3;
+    var p = S.view.heroMax ? S.shownHeroHp / S.view.heroMax : 0, low = p <= 0.3 && S.view.heroHp > 0, on = Math.floor(G.t * 4) % 2 === 0;
+    rrect(8, y - 12, 374, 24, 12, 'rgba(27,20,48,.86)', low && on ? '#ff4d4d' : 'rgba(255,246,230,.7)', low ? 2.5 : 1.5);
+    ATL.draw(S.view.heroHp <= 0 ? '😵' : low ? '😰' : S.heroFace, 22, y, 19);
+    txt('へっぽこ', 36, y + 1, 15, '#fff', 'left', 900, null);
+    if (S.glow.hero) glowRect(108, y - 6, 176, 12, S.glow.hero);
+    hpBar(108, y - 6, 176, 12, S.shownHeroHp, S.ghostHeroHp === undefined ? S.shownHeroHp : S.ghostHeroHp, S.view.heroMax, low);
+    if (p <= 0.25 && p > 0 && Math.floor(G.t * 3) % 2 === 0) txt('ピンチ!', 196, y - 16, 15, '#ff4d4d', 'center', 900, '#fff');
+    txt(Math.ceil(S.shownHeroHp) + '/' + S.view.heroMax, 378, y + 1, 15, low ? '#ffb3b3' : '#fff', 'right', 900, null);
+    if (g) drawStrip(); else drawStrip(STRIP_Y3, STRIP_H3);
+  }
+  // 仲間の 小さな列(絵文字と HP バーだけ)。一覧を開いているときは 一覧の上に、3D の決戦では いつも 下に
+  function drawStrip(sy, sh) {
     var n = S.st.comps.length; if (!n) return;
-    var al = aliveCount(), warn = al <= Math.ceil(n * 0.3);
-    rrect(8, STRIP_Y, 374, STRIP_H, 14, 'rgba(27,20,48,.92)', 'rgba(255,246,230,.75)', 2);
-    txt('なかま', 36, STRIP_Y + 14, 15, '#fff', 'center', 900, null);
-    txt(al + '/' + n, 36, STRIP_Y + 33, 18, warn ? '#ff8080' : '#ffe066', 'center', 900, null);
-    var x0 = 66, w = Math.min(44, (380 - x0) / n);
+    sy = sy == null ? STRIP_Y : sy; sh = sh || STRIP_H;
+    var al = aliveCount(), warn = al <= Math.ceil(n * 0.3), big = sh >= 50;
+    rrect(8, sy, 374, sh, 14, 'rgba(27,20,48,.9)', warn ? '#ff8080' : 'rgba(255,246,230,.7)', 2);
+    txt('なかま', big ? 32 : 36, sy + 14, big ? 13 : 15, '#fff', 'center', 900, null);
+    txt(al + '/' + n, big ? 32 : 36, sy + (big ? 35 : 33), big ? 15 : 18, warn ? '#ff8080' : '#ffe066', 'center', 900, null);
+    var x0 = big ? 58 : 66, w = Math.min(44, (382 - x0) / n), es = big ? 23 : 20, by = sy + (big ? 35 : 30);
     S.st.comps.forEach(function (c, i) {
       var v = S.view.comps[c.id] || { hp: c.hp, maxHp: c.maxHp, alive: c.alive }, sc = S.shownC[c.id] || { hp: v.hp, ghost: v.hp };
-      var cx = x0 + w * (i + 0.5), q = v.maxHp ? sc.hp / v.maxHp : 0;
-      if (S.glow[c.id]) glowRect(cx - (w - 6) / 2, STRIP_Y + 30, w - 6, 9, S.glow[c.id]);
-      drawCompEmoji(c, cx, STRIP_Y + 14 + (v.alive ? 0 : -4), 20, v.alive, S.downT[c.id], S.upT[c.id]);
-      hpBar(cx - (w - 6) / 2, STRIP_Y + 30, w - 6, 9, v.alive ? sc.hp : 0, v.alive ? sc.ghost : 0, v.maxHp, v.alive && q <= 0.3);
-      if (!v.alive) { ctx.strokeStyle = '#ff4d4d'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(cx - 8, STRIP_Y + 6); ctx.lineTo(cx + 8, STRIP_Y + 22); ctx.moveTo(cx + 8, STRIP_Y + 6); ctx.lineTo(cx - 8, STRIP_Y + 22); ctx.stroke(); }
+      var cx = x0 + w * (i + 0.5), q = v.maxHp ? sc.hp / v.maxHp : 0, dx = 0;
+      if (S.rowShake && S.rowShake.target === c.id) dx = Math.sin(S.rowShake.t * 60) * 4;
+      var pp = S.pops[c.id], sz = pp && pp.t > 0.4 ? 1 + 0.3 * ((pp.t - 0.4) / 0.2) : 1;
+      if (S.glow[c.id]) glowRect(cx - (w - 6) / 2, by, w - 6, 9, S.glow[c.id]);
+      drawCompEmoji(c, cx + dx, sy + (big ? 17 : 14) + (v.alive ? 0 : -4), es * sz, v.alive, S.downT[c.id], S.upT[c.id]);
+      hpBar(cx - (w - 6) / 2 + dx, by, w - 6, 9, v.alive ? sc.hp : 0, v.alive ? sc.ghost : 0, v.maxHp, v.alive && q <= 0.3);
+      if (!v.alive) { var yy = sy + (big ? 8 : 6); ctx.strokeStyle = '#ff4d4d'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(cx - 8, yy); ctx.lineTo(cx + 8, yy + 16); ctx.moveTo(cx + 8, yy); ctx.lineTo(cx - 8, yy + 16); ctx.stroke(); }
     });
   }
   // 「○○は たおれた!」の札(ぴょんと出て、少しして 消える)
